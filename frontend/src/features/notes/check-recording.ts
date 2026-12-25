@@ -102,6 +102,7 @@ export async function checkRecording(
           instructions: REVIEW_INSTRUCTIONS,
           content: contentWith(transcript),
           schema: REVIEW_SHAPE,
+          effort: 'medium',
         }),
       ),
       isFullyChecked: true,
@@ -134,9 +135,19 @@ export async function checkRecording(
       ...(at ? { atSeconds: parseClock(at) } : {}),
       isResolved: false,
     }));
+  // One warning per scripture: the one that knows the right reference replaces the other.
+  const corrected = new Set(
+    flags
+      .filter(({ kind, suggestion }) => kind === 'scripture' && suggestion)
+      .map(({ targetId }) => targetId),
+  );
+  const earlier = note.flags.filter(
+    ({ id, kind, targetId }) =>
+      !id.startsWith('review-') && !(kind === 'scripture' && corrected.has(targetId)),
+  );
   return {
     ...note,
-    flags: [...note.flags.filter(({ id }) => !id.startsWith('review-')), ...flags],
+    flags: [...earlier, ...flags],
     isFullyChecked,
   };
 }

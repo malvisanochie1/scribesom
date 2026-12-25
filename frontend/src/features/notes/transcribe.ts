@@ -103,6 +103,7 @@ async function transcribeClip(
       instructions: LISTEN_INSTRUCTIONS,
       content: 'Write down this part of the teaching.',
       schema: LISTEN_SCHEMA,
+      effort: 'low',
       audio: clip,
     });
     return listenedReply.parse(reply).segments.map(({ start, text, unclear }) => ({

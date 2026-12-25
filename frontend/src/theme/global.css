@@ -1,0 +1,13 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Browsers only: text boxes grow with their text, as they do on phones. */
+textarea {
+  field-sizing: content;
+}
+
+input,
+textarea {
+  outline: none;
+}

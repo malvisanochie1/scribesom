@@ -37,6 +37,8 @@ export interface GenerateRequest {
   instructions: string;
   content: string;
   schema: object;
+  /** How long the model may think: quick jobs stay quick. */
+  effort: 'low' | 'medium';
   audio?: AudioClip;
 }
 
@@ -200,7 +202,7 @@ export function createServiceClient(
       return parseJson(parsed.choices?.[0]?.message?.content ?? '', 'groq');
     },
 
-    async generate(model, { instructions, content, schema, audio }) {
+    async generate(model, { instructions, content, schema, effort, audio }) {
       const parts: object[] = [{ text: content }];
       if (audio) {
         parts.unshift({ inlineData: { mimeType: audio.mimeType, data: toBase64(audio.bytes) } });
@@ -213,7 +215,7 @@ export function createServiceClient(
           systemInstruction: { parts: [{ text: instructions }] },
           contents: [{ role: 'user', parts }],
           generationConfig: {
-            temperature: 0.2,
+            thinkingConfig: { thinkingLevel: effort },
             responseMimeType: 'application/json',
             responseSchema: schema,
           },

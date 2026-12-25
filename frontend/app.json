@@ -1,15 +1,67 @@
 {
-  "plugins": [
-    "expo-router",
-    "expo-splash-screen",
-    "expo-status-bar",
-    "expo-font",
-    "expo-audio",
-    "expo-sharing",
-    "expo-secure-store",
-    "expo-asset",
-    "expo-web-browser",
-    "expo-background-task",
-    "expo-build-properties"
-  ]
+  "expo": {
+    "name": "Scribesom",
+    "slug": "scribesom",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "scribesom",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F7F1E6",
+    "runtimeVersion": { "policy": "appVersion" },
+    "ios": { "bundleIdentifier": "com.scribesom.app", "supportsTablet": true },
+    "android": {
+      "package": "com.scribesom.app",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "backgroundColor": "#7A1F2E",
+        "foregroundImage": "./assets/images/adaptive-foreground.png",
+        "monochromeImage": "./assets/images/adaptive-monochrome.png"
+      },
+      "blockedPermissions": [
+        "android.permission.VIBRATE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
+    },
+    "web": { "output": "single", "favicon": "./assets/images/favicon.png" },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-font",
+      "expo-asset",
+      "expo-sharing",
+      "expo-background-task",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F7F1E6",
+          "image": "./assets/images/splash.png",
+          "imageWidth": 120
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Scribesom records teachings so it can write the note.",
+          "enableBackgroundRecording": true,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      ["expo-secure-store", { "configureAndroidBackup": false, "faceIDPermission": false }],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": false,
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
+          }
+        }
+      ]
+    ],
+    "experiments": { "typedRoutes": true, "reactCompiler": true }
+  }
 }

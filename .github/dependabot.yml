@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    ignore:
+      # These move together with each Expo release.
+      - dependency-name: 'expo*'
+      - dependency-name: 'react*'
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

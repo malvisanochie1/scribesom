@@ -168,6 +168,7 @@ export async function writeNote(client: ServiceClient, transcript: string): Prom
             instructions: WRITING_INSTRUCTIONS,
             content,
             schema: DRAFT_SHAPE,
+            effort: 'low',
           }),
         ),
     ),
