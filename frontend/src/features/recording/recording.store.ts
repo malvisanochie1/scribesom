@@ -18,7 +18,8 @@ import { RECORDING_EXTENSION, recorderOptions } from './recorder-options';
 
 const STATUS_INTERVAL_MS = 200;
 const QUIETEST_DECIBELS = -50;
-const SECOND_ATTEMPT_DELAY_MS = 1000;
+const MAX_START_ATTEMPTS = 3;
+const NEXT_ATTEMPT_DELAY_MS = 1000;
 const LEAST_FREE_BYTES = 80 << 20;
 export const LEVEL_COUNT = 36;
 
@@ -124,6 +125,21 @@ export const useRecording = create<RecordingState>()((set, get) => {
     recorder.record();
   };
 
+  /** Slow phones can take several seconds to hand over the microphone, so one refusal is not final. */
+  const openMicrophonePatiently = async (teachingId: string) => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await openMicrophone(teachingId);
+        return;
+      } catch (error) {
+        reportError(`open microphone, attempt ${attempt}`, error);
+        release();
+        if (attempt === MAX_START_ATTEMPTS) throw error;
+        await new Promise((resolve) => setTimeout(resolve, NEXT_ATTEMPT_DELAY_MS));
+      }
+    }
+  };
+
   return {
     phase: 'idle',
     teachingId: null,
@@ -170,15 +186,7 @@ export const useRecording = create<RecordingState>()((set, get) => {
           status: 'recording',
         });
         set({ teachingId });
-        try {
-          await openMicrophone(teachingId);
-        } catch (error) {
-          // The phone may still be freeing the microphone from another app or a call.
-          reportError('start recording, first attempt', error);
-          release();
-          await new Promise((resolve) => setTimeout(resolve, SECOND_ATTEMPT_DELAY_MS));
-          await openMicrophone(teachingId);
-        }
+        await openMicrophonePatiently(teachingId);
         set({ phase: 'recording' });
         watchStatus();
       } catch (error) {

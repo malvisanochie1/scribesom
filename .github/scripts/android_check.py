@@ -131,7 +131,7 @@ def check_note() -> None:
     tap("^Show roots")
     tap("^Downloads")
     screenshot("file-picker")
-    tap("talk")
+    tap(r"^talk\.m4a")
     find("being prepared|Your recording is safe", 60)
     screenshot("preparing")
     find("^Approve this note", 900)
