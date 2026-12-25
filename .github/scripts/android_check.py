@@ -59,9 +59,10 @@ def find(pattern: str, seconds: int = 30) -> tuple[int, int]:
             adb("shell", "input", "tap", *map(str, wait))
             time.sleep(5)
             continue
-        for label, centre in nodes:
-            if re.search(pattern, label, re.IGNORECASE):
-                return centre
+        matches = [centre for label, centre in nodes if re.search(pattern, label, re.IGNORECASE)]
+        if matches:
+            # A text box comes after the label that shares its name.
+            return matches[-1] if pattern.startswith("^Paste") else matches[0]
         time.sleep(1)
     screenshot("not-found")
     print("On screen:", [label for label, _ in visible_nodes()])
