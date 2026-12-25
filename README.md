@@ -105,12 +105,13 @@ npm test
 
 ## Build and release
 
-| Workflow          | What it does                                        |
-| ----------------- | --------------------------------------------------- |
-| Build Android APK | Builds an installable APK and prints its link       |
-| Publish update    | Sends each change on `main` to installed apps       |
-| Service check     | Confirms the repository's keys still work           |
-| Note check        | Prepares a real note from a public domain recording |
+| Workflow          | What it does                                                   |
+| ----------------- | -------------------------------------------------------------- |
+| Build Android APK | Builds an installable APK and prints its link                  |
+| Publish update    | Sends each change on `main` to installed apps                  |
+| Service check     | Confirms the repository's keys still work                      |
+| Note check        | Prepares a real note from a public domain recording            |
+| Android check     | Drives an APK on an Android emulator from recording to sharing |
 
 Changes to native code need a new `version` in `frontend/app.json` and a new APK. Everything else arrives as an update.
 
