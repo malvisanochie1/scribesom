@@ -128,6 +128,8 @@ def check_note() -> None:
 
     tap("^Upload a recording")
     time.sleep(4)
+    tap("^Show roots")
+    tap("^Downloads")
     screenshot("file-picker")
     tap("talk")
     find("being prepared|Your recording is safe", 60)
