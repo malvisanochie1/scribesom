@@ -32,6 +32,7 @@ def screenshot(name: str) -> None:
 
 
 def visible_nodes() -> list[tuple[str, tuple[int, int]]]:
+    adb("shell", "rm", "-f", "/sdcard/view.xml", is_quiet=True)
     adb("shell", "uiautomator", "dump", "/sdcard/view.xml", is_quiet=True)
     content = adb("exec-out", "cat", "/sdcard/view.xml", is_quiet=True)
     try:
@@ -73,6 +74,15 @@ def tap(pattern: str, seconds: int = 30) -> None:
     time.sleep(1.5)
 
 
+def expect_recording(moment: str) -> None:
+    """Asks Android itself, because a screen that keeps moving cannot be read."""
+    services = adb("shell", "dumpsys", "activity", "services", PACKAGE)
+    if not re.search(r"AudioRecordingService[\s\S]*?isForeground=true", services):
+        screenshot("not-recording")
+        sys.exit(f"FAILED: not recording {moment}")
+    print(f"Recording {moment}")
+
+
 def open_app() -> None:
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
 
@@ -80,8 +90,8 @@ def open_app() -> None:
 def check_recording() -> None:
     tap("^Record a teaching")
     tap("^Start recording")
-    find("^Recording$")
-    time.sleep(10)
+    time.sleep(12)
+    expect_recording("after pressing record")
     screenshot("recording")
     adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
     time.sleep(15)
@@ -89,7 +99,7 @@ def check_recording() -> None:
     adb("shell", "wm", "dismiss-keyguard")
     time.sleep(2)
     screenshot("recording-after-lock")
-    print("Recording survived the locked screen")
+    expect_recording("after the screen was locked")
 
     adb("shell", "am", "force-stop", PACKAGE)
     open_app()
