@@ -1,0 +1,232 @@
+import { GEMINI_URL, GROQ_URL } from '@/config/services';
+import { concatBytes } from '../audio/byte-source';
+import type { AudioClip } from '../audio/audio.types';
+import { ServiceError, type ServiceErrorKind, type ServiceName } from './service-error';
+
+const REQUEST_TIMEOUT_MS = 240000;
+/** Waits up to this long happen on the spot; longer ones send the teaching to the queue. */
+const LONGEST_INLINE_WAIT_SECONDS = 70;
+const MAX_ATTEMPTS = 3;
+
+export type HttpFetch = (
+  url: string,
+  init: {
+    method: 'POST';
+    headers: Record<string, string>;
+    body: string | Uint8Array<ArrayBuffer>;
+    signal: AbortSignal;
+  },
+) => Promise<{
+  status: number;
+  headers: { get(name: string): string | null };
+  text(): Promise<string>;
+}>;
+
+export interface ServiceKeys {
+  groq: string;
+  gemini: string;
+}
+
+export interface ServiceClient {
+  transcribe(model: string, clip: AudioClip, prompt: string): Promise<unknown>;
+  chat(model: string, instructions: string, content: string): Promise<unknown>;
+  generate(model: string, request: GenerateRequest): Promise<unknown>;
+}
+
+export interface GenerateRequest {
+  instructions: string;
+  content: string;
+  schema: object;
+  audio?: AudioClip;
+}
+
+const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+export function toBase64(bytes: Uint8Array): string {
+  const parts: string[] = [];
+  for (let start = 0; start < bytes.length; start += 12288) {
+    const end = Math.min(start + 12288, bytes.length);
+    let part = '';
+    for (let at = start; at < end; at += 3) {
+      const packed = (bytes[at] << 16) | ((bytes[at + 1] ?? 0) << 8) | (bytes[at + 2] ?? 0);
+      part += BASE64[packed >> 18] + BASE64[(packed >> 12) & 63];
+      part += at + 1 < bytes.length ? BASE64[(packed >> 6) & 63] : '=';
+      part += at + 2 < bytes.length ? BASE64[packed & 63] : '=';
+    }
+    parts.push(part);
+  }
+  return parts.join('');
+}
+
+function readRetryDelay(body: string, header: string | null): number | undefined {
+  const fromHeader = Number(header);
+  if (header && Number.isFinite(fromHeader)) return fromHeader;
+  const fromBody = body.match(/"retryDelay":\s*"([\d.]+)s"/);
+  return fromBody ? Number(fromBody[1]) : undefined;
+}
+
+function classify(status: number, body: string): ServiceErrorKind {
+  if (status === 429) return 'limit';
+  if (status === 401 || status === 403 || body.includes('API_KEY_INVALID')) return 'key';
+  if (status === 408 || status >= 500) return 'busy';
+  return 'rejected';
+}
+
+function parseJson(text: string, service: ServiceName): unknown {
+  try {
+    return JSON.parse(text.replace(/^\s*```(?:json)?|```\s*$/g, ''));
+  } catch {
+    throw new ServiceError('busy', service, 'the reply was cut short or was not valid');
+  }
+}
+
+const defaultSleep = (seconds: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
+
+export function createServiceClient(
+  keys: ServiceKeys,
+  httpFetch: HttpFetch,
+  sleep: (seconds: number) => Promise<void> = defaultSleep,
+): ServiceClient {
+  async function sendOnce(
+    service: ServiceName,
+    url: string,
+    headers: Record<string, string>,
+    body: string | Uint8Array<ArrayBuffer>,
+  ): Promise<string> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await httpFetch(url, {
+        method: 'POST',
+        headers,
+        body,
+        signal: controller.signal,
+      });
+      const text = await response.text();
+      if (response.status >= 200 && response.status < 300) return text;
+      throw new ServiceError(
+        classify(response.status, text),
+        service,
+        `${response.status} ${text.slice(0, 400)}`,
+        readRetryDelay(text, response.headers.get('retry-after')),
+      );
+    } catch (error) {
+      if (error instanceof ServiceError) throw error;
+      if (controller.signal.aborted) throw new ServiceError('busy', service, 'timed out');
+      throw new ServiceError('offline', service, String(error));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function send(
+    service: ServiceName,
+    url: string,
+    headers: Record<string, string>,
+    body: string | Uint8Array<ArrayBuffer>,
+  ): Promise<string> {
+    if (!keys[service]) throw new ServiceError('key', service, 'no key saved');
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await sendOnce(service, url, headers, body);
+      } catch (error) {
+        if (!(error instanceof ServiceError) || attempt === MAX_ATTEMPTS) throw error;
+        const wait =
+          error.kind === 'limit'
+            ? error.retryAfterSeconds
+            : error.kind === 'busy'
+              ? 4 * attempt
+              : undefined;
+        if (wait === undefined || wait > LONGEST_INLINE_WAIT_SECONDS) throw error;
+        await sleep(wait + 1);
+      }
+    }
+  }
+
+  return {
+    async transcribe(model, clip, prompt) {
+      const boundary = `----teaching${Date.now().toString(36)}`;
+      const encoder = new TextEncoder();
+      const fields = {
+        model,
+        prompt,
+        language: 'en',
+        temperature: '0',
+        response_format: 'verbose_json',
+      };
+      const head = Object.entries(fields)
+        .map(
+          ([name, value]) =>
+            `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`,
+        )
+        .join('');
+      const fileHead = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${clip.fileName}"\r\nContent-Type: ${clip.mimeType}\r\n\r\n`;
+      const body = concatBytes([
+        encoder.encode(head + fileHead),
+        clip.bytes,
+        encoder.encode(`\r\n--${boundary}--\r\n`),
+      ]);
+      const reply = await send(
+        'groq',
+        `${GROQ_URL}/audio/transcriptions`,
+        {
+          Authorization: `Bearer ${keys.groq}`,
+          'Content-Type': `multipart/form-data; boundary=${boundary}`,
+        },
+        body,
+      );
+      return parseJson(reply, 'groq');
+    },
+
+    async chat(model, instructions, content) {
+      const reply = await send(
+        'groq',
+        `${GROQ_URL}/chat/completions`,
+        { Authorization: `Bearer ${keys.groq}`, 'Content-Type': 'application/json' },
+        JSON.stringify({
+          model,
+          temperature: 0.2,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: instructions },
+            { role: 'user', content },
+          ],
+        }),
+      );
+      const parsed = parseJson(reply, 'groq') as {
+        choices?: { message?: { content?: string } }[];
+      };
+      return parseJson(parsed.choices?.[0]?.message?.content ?? '', 'groq');
+    },
+
+    async generate(model, { instructions, content, schema, audio }) {
+      const parts: object[] = [{ text: content }];
+      if (audio) {
+        parts.unshift({ inlineData: { mimeType: audio.mimeType, data: toBase64(audio.bytes) } });
+      }
+      const reply = await send(
+        'gemini',
+        `${GEMINI_URL}/models/${model}:generateContent`,
+        { 'x-goog-api-key': keys.gemini, 'Content-Type': 'application/json' },
+        JSON.stringify({
+          systemInstruction: { parts: [{ text: instructions }] },
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: 0.2,
+            responseMimeType: 'application/json',
+            responseSchema: schema,
+          },
+        }),
+      );
+      const parsed = parseJson(reply, 'gemini') as {
+        candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+      };
+      const answer = (parsed.candidates?.[0]?.content?.parts ?? [])
+        .filter((part) => !part.thought)
+        .map((part) => part.text ?? '')
+        .join('');
+      return parseJson(answer, 'gemini');
+    },
+  };
+}
