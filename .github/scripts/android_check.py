@@ -51,7 +51,14 @@ def visible_nodes() -> list[tuple[str, tuple[int, int]]]:
 def find(pattern: str, seconds: int = 30) -> tuple[int, int]:
     deadline = time.time() + seconds
     while time.time() < deadline:
-        for label, centre in visible_nodes():
+        nodes = visible_nodes()
+        if any("isn't responding" in label for label, _ in nodes):
+            # The emulator's own apps can hang while it is still starting.
+            wait = next(centre for label, centre in nodes if label == "Wait")
+            adb("shell", "input", "tap", *map(str, wait))
+            time.sleep(5)
+            continue
+        for label, centre in nodes:
             if re.search(pattern, label, re.IGNORECASE):
                 return centre
         time.sleep(1)
@@ -67,7 +74,7 @@ def tap(pattern: str, seconds: int = 30) -> None:
 
 
 def open_app() -> None:
-    adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
+    adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
 
 
 def check_recording() -> None:
@@ -133,6 +140,7 @@ def check_note() -> None:
 
 def main() -> None:
     SCREENS.mkdir(exist_ok=True)
+    time.sleep(45)
     adb("install", "-r", "app.apk")
     adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
     adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS", is_quiet=True)
@@ -153,7 +161,7 @@ if __name__ == "__main__":
         time.sleep(3)
         print("Problem log:")
         print(adb("shell", "cat", f"/data/data/{PACKAGE}/files/Teachings/diagnostics.log"))
-        log = adb("logcat", "-d", "-s", "ReactNativeJS:V", "AndroidRuntime:E", "ActivityManager:W", "MediaRecorder:V", is_quiet=True)
+        log = adb("logcat", "-d", "-s", "ReactNativeJS:V", "AndroidRuntime:E", "MediaRecorder:V", is_quiet=True)
         print(log[-3000:])
         for path in sorted(SCREENS.iterdir()):
             print(f"SCREEN {path.name} {base64.b64encode(path.read_bytes()).decode()}")
