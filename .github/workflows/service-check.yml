@@ -1,0 +1,54 @@
+name: Service check
+
+on: workflow_dispatch
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify each key with its own service
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          failed=0
+          report() {
+            echo "$1: $2"
+            [ "$2" = "working" ] || failed=1
+          }
+
+          if [ -z "$EXPO_TOKEN" ]; then
+            report EXPO_TOKEN missing
+          elif curl -sS -m 30 https://api.expo.dev/graphql \
+            -H "Authorization: Bearer $EXPO_TOKEN" -H 'Content-Type: application/json' \
+            -d '{"query":"{ meActor { __typename id } }"}' | jq -e '.data.meActor.id' > /dev/null; then
+            report EXPO_TOKEN working
+          else
+            report EXPO_TOKEN rejected
+          fi
+
+          if [ -z "$GROQ_API_KEY" ]; then
+            report GROQ_API_KEY missing
+          elif curl -sS -m 30 https://api.groq.com/openai/v1/models \
+            -H "Authorization: Bearer $GROQ_API_KEY" -o groq.json && jq -e '.data | length > 0' groq.json > /dev/null; then
+            report GROQ_API_KEY working
+            jq -r '.data[].id' groq.json | sort | sed 's/^/  /'
+          else
+            report GROQ_API_KEY rejected
+          fi
+
+          if [ -z "$GEMINI_API_KEY" ]; then
+            report GEMINI_API_KEY missing
+          elif curl -sS -m 30 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200' \
+            -H "x-goog-api-key: $GEMINI_API_KEY" -o gemini.json && jq -e '.models | length > 0' gemini.json > /dev/null; then
+            report GEMINI_API_KEY working
+            jq -r '.models[].name' gemini.json | grep -i 'gemini' | sort | sed 's/^/  /'
+          else
+            report GEMINI_API_KEY rejected
+          fi
+
+          exit $failed
