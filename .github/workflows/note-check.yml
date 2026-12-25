@@ -3,9 +3,9 @@ name: Note check
 on:
   workflow_dispatch:
     inputs:
-      search:
-        description: Archive.org search for a public domain talk
-        default: collection:librivoxaudio AND title:(sermons)
+      item:
+        description: Archive.org item with a public domain talk
+        default: sermonsfirstseries_1307_librivox
       minutes:
         description: How many minutes of it to use
         default: '30'
@@ -30,17 +30,14 @@ jobs:
       - run: npm ci
       - name: Download a public domain talk
         env:
-          SEARCH: ${{ inputs.search }}
+          ITEM: ${{ inputs.item }}
           MINUTES: ${{ inputs.minutes }}
         run: |
           sudo apt-get install -y -qq ffmpeg > /dev/null
-          item=$(curl -sSG 'https://archive.org/advancedsearch.php' \
-            --data-urlencode "q=$SEARCH" --data 'fl[]=identifier' --data 'sort[]=downloads desc' \
-            --data 'rows=1' --data 'output=json' | jq -r '.response.docs[0].identifier')
-          file=$(curl -sS "https://archive.org/metadata/$item" \
+          file=$(curl -sSfL "https://archive.org/metadata/$ITEM" \
             | jq -r '[.files[] | select(.name | endswith(".mp3"))] | max_by(.size | tonumber) | .name')
-          echo "$item / $file"
-          curl -sSLfo talk.mp3 "https://archive.org/download/$item/$(jq -rn --arg f "$file" '$f | @uri')"
+          echo "$ITEM / $file"
+          curl -sSLfo talk.mp3 "https://archive.org/download/$ITEM/$(jq -rn --arg f "$file" '$f | @uri')"
           ffmpeg -v error -i talk.mp3 -t "$((MINUTES * 60))" -ar 16000 -ac 1 -c:a aac -b:a 32k talk.aac
           ls -l talk.aac
       - name: Prepare the note
