@@ -23,7 +23,7 @@ export async function tryInOrder<T>(options: readonly (() => Promise<T>)[]): Pro
     (first.retryAfterSeconds ?? Infinity) - (second.retryAfterSeconds ?? Infinity);
   throw (
     failures.filter(({ kind }) => kind === 'limit').sort(byWait)[0] ??
-    failures.find(({ kind }) => kind === 'busy') ??
+    failures.find(({ kind }) => kind === 'busy' || kind === 'slow') ??
     failures.find(({ kind }) => kind === 'key') ??
     failures[0]
   );

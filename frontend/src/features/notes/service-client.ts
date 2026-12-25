@@ -3,10 +3,13 @@ import { concatBytes } from '../audio/byte-source';
 import type { AudioClip } from '../audio/audio.types';
 import { ServiceError, type ServiceErrorKind, type ServiceName } from './service-error';
 
-const REQUEST_TIMEOUT_MS = 240000;
+const REQUEST_TIMEOUT_MS = 180000;
 /** Waits up to this long happen on the spot; longer ones send the teaching to the queue. */
 const LONGEST_INLINE_WAIT_SECONDS = 70;
 const MAX_ATTEMPTS = 3;
+/** A busy model rarely recovers in seconds, so the next one gets its turn quickly. */
+const MAX_BUSY_ATTEMPTS = 2;
+const BUSY_WAIT_SECONDS = 3;
 
 export type HttpFetch = (
   url: string,
@@ -115,7 +118,7 @@ export function createServiceClient(
       );
     } catch (error) {
       if (error instanceof ServiceError) throw error;
-      if (controller.signal.aborted) throw new ServiceError('busy', service, 'timed out');
+      if (controller.signal.aborted) throw new ServiceError('slow', service, 'timed out');
       throw new ServiceError('offline', service, String(error));
     } finally {
       clearTimeout(timer);
@@ -134,11 +137,12 @@ export function createServiceClient(
         return await sendOnce(service, url, headers, body);
       } catch (error) {
         if (!(error instanceof ServiceError) || attempt === MAX_ATTEMPTS) throw error;
+        const isWorthRepeating = error.kind === 'busy' && attempt < MAX_BUSY_ATTEMPTS;
         const wait =
           error.kind === 'limit'
             ? error.retryAfterSeconds
-            : error.kind === 'busy'
-              ? 4 * attempt
+            : isWorthRepeating
+              ? BUSY_WAIT_SECONDS
               : undefined;
         if (wait === undefined || wait > LONGEST_INLINE_WAIT_SECONDS) throw error;
         await sleep(wait + 1);

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BACKUP_PART_CHARACTERS, BACKUP_WRITING_MODEL, WRITING_MODELS } from '@/config/services';
+import { parseReference } from '../scripture/reference';
 import type { Note, NoteBlock } from './note.types';
 import type { ServiceClient } from './service-client';
 import { parseClock } from './transcribe';
@@ -71,7 +72,7 @@ Fields:
 - summary: the heart of the teaching in two or three sentences.
 - points: the main points, in the order taught, usually 3 to 8. Each has a short heading and blocks.
   - A normal block is an explanation; leave reference out.
-  - When a Bible passage is read or explained, give it its own block: reference such as "John 3:16-18" and text with what was taught from it. Include every passage that was read. Do not copy the verse itself into text.
+  - When a Bible passage is read or explained, give it its own block: reference such as "John 3:16-18" and text with what was taught from it. text is never empty. Include every passage that was read or quoted by name. Do not copy the verse itself into text.
   - at: the transcript time where the block starts, as MM:SS.
 - words: Greek, Hebrew or local-language words that were explained.
 - lessons: the key lessons to live by, one short sentence each.
@@ -86,6 +87,27 @@ Keep every point, every Bible passage with its reference and what was taught fro
 Reply with JSON only: {"lines":["[MM:SS] ..."]}`;
 
 const condensedSchema = z.object({ lines: z.array(z.string()) });
+
+type DraftBlock = z.infer<typeof draftSchema>['points'][number]['blocks'][number];
+
+/**
+ * Writers sometimes give a passage as plain text, or split it from what was
+ * taught from it. This puts each passage and its teaching back in one block.
+ */
+export function joinPassages(blocks: readonly DraftBlock[]): DraftBlock[] {
+  const joined: DraftBlock[] = [];
+  for (const block of blocks) {
+    const isBareReference = !block.reference && parseReference(block.text) !== null;
+    const current = isBareReference ? { ...block, reference: block.text, text: '' } : block;
+    const previous = joined.at(-1);
+    if (previous?.reference && !previous.text.trim() && !current.reference) {
+      joined[joined.length - 1] = { ...previous, text: current.text };
+    } else {
+      joined.push(current);
+    }
+  }
+  return joined;
+}
 
 export interface WrittenNote {
   note: Note;
@@ -102,7 +124,7 @@ function toNote(draft: z.infer<typeof draftSchema>): Note {
       .map((point, pointIndex) => ({
         id: `point-${pointIndex + 1}`,
         heading: point.heading.trim(),
-        blocks: point.blocks
+        blocks: joinPassages(point.blocks)
           .filter(({ text, reference }) => isFilled(text) || isFilled(reference ?? ''))
           .map(({ text, reference, at }, blockIndex) => ({
             ...block(`point-${pointIndex + 1}-${blockIndex + 1}`, text),

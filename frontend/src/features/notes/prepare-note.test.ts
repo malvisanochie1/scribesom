@@ -4,6 +4,7 @@ import { readBible } from '../scripture/bible';
 import type { Note, Transcript } from './note.types';
 import { prepareNote, type PreparationMemory, type PreparationStage } from './prepare-note';
 import { createServiceClient, toBase64, type HttpFetch } from './service-client';
+import { joinPassages } from './write-note';
 import { NoSpeechError, ServiceError } from './service-error';
 
 const bible = readBible('@43 3\none\ntwo\nthree');
@@ -221,6 +222,25 @@ describe('prepareNote', () => {
     await expect(run(junk.httpFetch, createMemory().memory()).result).rejects.toBeInstanceOf(
       ServiceError,
     );
+  });
+});
+
+describe('joinPassages', () => {
+  it('reunites a passage with what was taught from it', () => {
+    expect(
+      joinPassages([
+        { text: 'Matthew 6:24-34' },
+        { text: 'God feeds the birds.', at: '31:01' },
+        { text: 'A plain explanation.' },
+        { text: '', reference: 'John 3:16' },
+        { text: 'He gave.', reference: 'John 3:17' },
+      ]),
+    ).toEqual([
+      { text: 'God feeds the birds.', reference: 'Matthew 6:24-34' },
+      { text: 'A plain explanation.' },
+      { text: '', reference: 'John 3:16' },
+      { text: 'He gave.', reference: 'John 3:17' },
+    ]);
   });
 });
 

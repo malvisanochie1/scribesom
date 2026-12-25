@@ -134,7 +134,12 @@ export function applySuggestion(bible: Bible, note: Note, flag: NoteFlag): Note 
   const resolved = resolveFlag(note, flag.id);
   if (targetId === 'note') {
     const pointId = pointAt(note, atSeconds);
-    return pointId ? addBlock(resolved, pointId, { text: suggestion, atSeconds }) : resolved;
+    if (!pointId) return resolved;
+    if (!parseReference(suggestion)) {
+      return addBlock(resolved, pointId, { text: suggestion, atSeconds });
+    }
+    const added = addBlock(resolved, pointId, { reference: suggestion, atSeconds });
+    return recheckChangedReferences(bible, resolved, added);
   }
   if (flag.kind === 'scripture' && parseReference(suggestion)) {
     return recheckReference(

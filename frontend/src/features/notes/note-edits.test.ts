@@ -81,6 +81,15 @@ describe('note edits', () => {
     expect(openFlags(added)).toHaveLength(1);
   });
 
+  it('adds a missing passage with its verse', () => {
+    const added = applySuggestion(
+      bible,
+      note,
+      flag({ targetId: 'note', kind: 'missing', suggestion: 'John 13:1' }),
+    );
+    expect(added.points[1].blocks.at(-1)).toMatchObject({ reference: 'John 13:1', verse: 'one' });
+  });
+
   it('removes a point together with its warnings', () => {
     const without = removeItem(note, 'point-2');
     expect(without.points).toHaveLength(1);

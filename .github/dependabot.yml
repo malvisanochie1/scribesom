@@ -6,6 +6,8 @@ updates:
       interval: monthly
     open-pull-requests-limit: 3
     ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
       # These move together with each Expo release.
       - dependency-name: 'expo*'
       - dependency-name: 'react*'
