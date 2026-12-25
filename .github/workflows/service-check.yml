@@ -9,12 +9,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: List the names of the saved keys
-        env:
-          SAVED_SECRETS: ${{ toJSON(secrets) }}
-        run: |
-          jq -r 'keys[] | "saved name: " + .' <<< "$SAVED_SECRETS"
-
       - name: Verify each key with its own service
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
