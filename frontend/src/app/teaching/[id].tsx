@@ -63,8 +63,8 @@ function Preparing({ teaching }: { teaching: Teaching }) {
           <View className="gap-7">
             <PreparationSteps progress={progress} />
             <Text className="text-muted">
-              This takes a few minutes. Keep the app open for the quickest result. If you leave, it
-              carries on from the same place later.
+              This takes about 5 to 10 minutes. Keep the app open for the quickest result. If you
+              leave, it carries on from the same place later.
             </Text>
           </View>
         ) : (
