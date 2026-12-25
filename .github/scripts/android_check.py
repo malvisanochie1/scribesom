@@ -101,7 +101,6 @@ def check_recording() -> None:
 def add_key(title: str, variable: str) -> None:
     tap(f"^Paste your {title} key")
     adb("shell", "input", "text", os.environ[variable])
-    adb("shell", "input", "keyevent", "KEYCODE_BACK")
     time.sleep(1.5)
     tap("^Check and save")
     time.sleep(6)

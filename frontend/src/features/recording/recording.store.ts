@@ -18,6 +18,7 @@ import { RECORDING_EXTENSION, recorderOptions } from './recorder-options';
 
 const STATUS_INTERVAL_MS = 200;
 const QUIETEST_DECIBELS = -50;
+const SECOND_ATTEMPT_DELAY_MS = 1000;
 const LEAST_FREE_BYTES = 80 << 20;
 export const LEVEL_COUNT = 36;
 
@@ -105,6 +106,24 @@ export const useRecording = create<RecordingState>()((set, get) => {
     void runNoteQueue();
   };
 
+  const openMicrophone = async (teachingId: string) => {
+    recorder = createRecorder(recorderOptions(teachingId));
+    await recorder.prepareToRecordAsync();
+
+    const inputs = recorder.getAvailableInputs();
+    const cable = inputs.find(isCable);
+    set({ inputs, inputId: cable?.uid ?? null });
+    if (cable) get().chooseInput(cable.uid);
+
+    // The recording can also be ended from its notification or by the phone itself.
+    subscription = recorder.addListener('recordingStatusUpdate', ({ isFinished, url, error }) => {
+      if (error) reportError('recording ended', error);
+      const { phase } = get();
+      if (isFinished && (phase === 'recording' || phase === 'paused')) void finish(url);
+    });
+    recorder.record();
+  };
+
   return {
     phase: 'idle',
     teachingId: null,
@@ -140,14 +159,6 @@ export const useRecording = create<RecordingState>()((set, get) => {
           playsInSilentMode: true,
           interruptionMode: 'doNotMix',
         });
-        recorder = createRecorder(recorderOptions(teachingId));
-        await recorder.prepareToRecordAsync();
-
-        const inputs = recorder.getAvailableInputs();
-        const cable = inputs.find(isCable);
-        set({ inputs, inputId: cable?.uid ?? null, teachingId });
-        if (cable) get().chooseInput(cable.uid);
-
         await useTeachings.getState().add({
           id: teachingId,
           title: '',
@@ -158,16 +169,16 @@ export const useRecording = create<RecordingState>()((set, get) => {
           durationSeconds: 0,
           status: 'recording',
         });
-        // The recording can also be ended from its notification or by the phone itself.
-        subscription = recorder.addListener(
-          'recordingStatusUpdate',
-          ({ isFinished, url, error }) => {
-            if (error) reportError('recording ended', error);
-            const { phase } = get();
-            if (isFinished && (phase === 'recording' || phase === 'paused')) void finish(url);
-          },
-        );
-        recorder.record();
+        set({ teachingId });
+        try {
+          await openMicrophone(teachingId);
+        } catch (error) {
+          // The phone may still be freeing the microphone from another app or a call.
+          reportError('start recording, first attempt', error);
+          release();
+          await new Promise((resolve) => setTimeout(resolve, SECOND_ATTEMPT_DELAY_MS));
+          await openMicrophone(teachingId);
+        }
         set({ phase: 'recording' });
         watchStatus();
       } catch (error) {
