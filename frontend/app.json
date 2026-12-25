@@ -8,8 +8,13 @@
     "scheme": "scribesom",
     "userInterfaceStyle": "light",
     "backgroundColor": "#F7F1E6",
-    "runtimeVersion": { "policy": "appVersion" },
-    "ios": { "bundleIdentifier": "com.scribesom.app", "supportsTablet": true },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "ios": {
+      "bundleIdentifier": "com.scribesom.app",
+      "supportsTablet": true
+    },
     "android": {
       "package": "com.scribesom.app",
       "allowBackup": false,
@@ -23,10 +28,30 @@
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.VIBRATE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ],
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE"
       ]
     },
-    "web": { "output": "single", "favicon": "./assets/images/favicon.png" },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
     "plugins": [
       "expo-router",
       "expo-status-bar",
@@ -50,7 +75,13 @@
           "enableBackgroundPlayback": false
         }
       ],
-      ["expo-secure-store", { "configureAndroidBackup": false, "faceIDPermission": false }],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": false,
+          "faceIDPermission": false
+        }
+      ],
       [
         "expo-build-properties",
         {
@@ -62,6 +93,23 @@
         }
       ]
     ],
-    "experiments": { "typedRoutes": true, "reactCompiler": true }
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "1f71417a-2f2d-4ef6-b35f-41cc7607a887"
+      }
+    },
+    "owner": "malvis",
+    "updates": {
+      "url": "https://u.expo.dev/1f71417a-2f2d-4ef6-b35f-41cc7607a887"
+    }
   }
 }
