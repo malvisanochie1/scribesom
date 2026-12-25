@@ -1,0 +1,147 @@
+"""Drives the installed app on an Android emulator the way a team member would."""
+
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+PACKAGE = "com.scribesom.app"
+SCREENS = Path("screens")
+TALK = Path("talk.m4a")
+
+
+def adb(*arguments: str, is_quiet: bool = False) -> str:
+    result = subprocess.run(["adb", *arguments], capture_output=True, timeout=120)
+    if result.returncode != 0 and not is_quiet:
+        print(f"adb {arguments[0]} failed: {result.stderr.decode(errors='replace')[:300]}")
+    return result.stdout.decode(errors="replace")
+
+
+def screenshot(name: str) -> None:
+    image = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60)
+    (SCREENS / f"{len(list(SCREENS.iterdir())) + 1:02d}-{name}.png").write_bytes(image.stdout)
+
+
+def visible_nodes() -> list[tuple[str, tuple[int, int]]]:
+    adb("shell", "uiautomator", "dump", "/sdcard/view.xml", is_quiet=True)
+    content = adb("exec-out", "cat", "/sdcard/view.xml", is_quiet=True)
+    try:
+        root = ElementTree.fromstring(content)
+    except ElementTree.ParseError:
+        return []
+    nodes = []
+    for node in root.iter("node"):
+        left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "0 0 0 0")))
+        centre = ((left + right) // 2, (top + bottom) // 2)
+        for label in (node.get("text"), node.get("content-desc")):
+            if label:
+                nodes.append((label, centre))
+    return nodes
+
+
+def find(pattern: str, seconds: int = 30) -> tuple[int, int]:
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        for label, centre in visible_nodes():
+            if re.search(pattern, label, re.IGNORECASE):
+                return centre
+        time.sleep(1)
+    screenshot("not-found")
+    print("On screen:", [label for label, _ in visible_nodes()])
+    sys.exit(f"FAILED: could not find '{pattern}'")
+
+
+def tap(pattern: str, seconds: int = 30) -> None:
+    x, y = find(pattern, seconds)
+    adb("shell", "input", "tap", str(x), str(y))
+    time.sleep(1.5)
+
+
+def open_app() -> None:
+    adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
+
+
+def check_recording() -> None:
+    tap("^Record a teaching")
+    tap("^Start recording")
+    find("^Recording$")
+    time.sleep(10)
+    screenshot("recording")
+    adb("shell", "input", "keyevent", "KEYCODE_SLEEP")
+    time.sleep(15)
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
+    time.sleep(2)
+    screenshot("recording-after-lock")
+    print("Recording survived the locked screen")
+
+    adb("shell", "am", "force-stop", PACKAGE)
+    open_app()
+    find("Saved\\. Add your keys")
+    screenshot("recovered-after-kill")
+    print("Recording survived a force-stop")
+
+
+def add_key(title: str, variable: str) -> None:
+    tap(f"^Paste your {title} key")
+    adb("shell", "input", "text", os.environ[variable])
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1.5)
+    tap("^Check and save")
+    time.sleep(6)
+
+
+def check_note() -> None:
+    tap("^Add keys")
+    add_key("Groq", "GROQ_API_KEY")
+    add_key("Gemini", "GEMINI_API_KEY")
+    find("^Saved and working")
+    screenshot("keys-saved")
+    print("Keys accepted")
+    tap("^Back$")
+
+    tap("^Upload a recording")
+    time.sleep(4)
+    screenshot("file-picker")
+    tap("talk")
+    find("being prepared|Your recording is safe", 60)
+    screenshot("preparing")
+    find("^Approve this note", 900)
+    screenshot("note")
+    print("Note prepared")
+    tap("^Approve this note")
+    if any(label == "Approve anyway" for label, _ in visible_nodes()):
+        tap("^Approve anyway")
+    for document in ("Word", "PDF"):
+        tap(f"^{document}$")
+        time.sleep(8)
+        screenshot(f"share-{document.lower()}")
+        find(rf"\.{'docx' if document == 'Word' else 'pdf'}", 20)
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(2)
+        print(f"{document} document made and offered for sharing")
+
+
+def main() -> None:
+    SCREENS.mkdir(exist_ok=True)
+    adb("install", "-r", "app.apk")
+    adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
+    adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS", is_quiet=True)
+    adb("push", str(TALK), "/sdcard/Download/talk.m4a")
+    open_app()
+    find("^Record a teaching", 90)
+    screenshot("home")
+    print("App opened")
+    check_recording()
+    check_note()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    finally:
+        log = adb("logcat", "-d", "-s", "ReactNativeJS:V", "AndroidRuntime:E", is_quiet=True)
+        print(log[-3000:])

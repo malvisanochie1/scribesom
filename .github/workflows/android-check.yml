@@ -1,0 +1,48 @@
+name: Android check
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk:
+        description: Address of the APK to try
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      APK: ${{ inputs.apk }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Download the app and a public domain talk
+        run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          curl -sSLfo app.apk "$APK"
+          ls -l app.apk
+          curl -sSLfo talk.mp3 https://archive.org/download/sermonsfirstseries_1307_librivox/sermonsfirstseries_29_wesley.mp3
+          ffmpeg -v error -i talk.mp3 -t 360 -ac 1 -c:a aac -b:a 48k talk.m4a
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: python3 .github/scripts/android_check.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: screens
+          retention-days: 3
