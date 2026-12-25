@@ -1,5 +1,6 @@
 """Drives the installed app on an Android emulator the way a team member would."""
 
+import base64
 import os
 import re
 import subprocess
@@ -22,7 +23,12 @@ def adb(*arguments: str, is_quiet: bool = False) -> str:
 
 def screenshot(name: str) -> None:
     image = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60)
-    (SCREENS / f"{len(list(SCREENS.iterdir())) + 1:02d}-{name}.png").write_bytes(image.stdout)
+    path = SCREENS / f"{len(list(SCREENS.iterdir())) + 1:02d}-{name}.jpg"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", "-", "-vf", "scale=360:-1", "-q:v", "7", str(path)],
+        input=image.stdout,
+        check=False,
+    )
 
 
 def visible_nodes() -> list[tuple[str, tuple[int, int]]]:
@@ -143,5 +149,11 @@ if __name__ == "__main__":
     try:
         main()
     finally:
-        log = adb("logcat", "-d", "-s", "ReactNativeJS:V", "AndroidRuntime:E", is_quiet=True)
+        adb("root", is_quiet=True)
+        time.sleep(3)
+        print("Problem log:")
+        print(adb("shell", "cat", f"/data/data/{PACKAGE}/files/Teachings/diagnostics.log"))
+        log = adb("logcat", "-d", "-s", "ReactNativeJS:V", "AndroidRuntime:E", "ActivityManager:W", "MediaRecorder:V", is_quiet=True)
         print(log[-3000:])
+        for path in sorted(SCREENS.iterdir()):
+            print(f"SCREEN {path.name} {base64.b64encode(path.read_bytes()).decode()}")
