@@ -174,7 +174,7 @@ function createServer({ answer, groq, hasAudio = true }: Options = {}) {
             store,
             client: createServiceClient({ groq: 'g', gemini: 'k' }, httpFetch, async () => {}),
             geminiKey: 'k',
-            bible: () => bible,
+            bible: async () => bible,
             now: () => clock,
             deadline: clock + 60_000,
           },

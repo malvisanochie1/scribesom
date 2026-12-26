@@ -85,7 +85,7 @@ export interface JobContext {
   store: JobStore;
   client: ServiceClient;
   geminiKey: string;
-  bible: () => Bible;
+  bible: () => Promise<Bible>;
   now: () => number;
   /** The moment this run must have put its work down, before the host ends it. */
   deadline: number;
@@ -253,7 +253,7 @@ export async function runJob(
     const written = await ask(writingTask(transcript), transcript);
     if (isOutcome(written)) return written;
     await showProgress({ stage: 'scriptures' });
-    const draft = checkScriptures(context.bible(), written.note);
+    const draft = checkScriptures(await context.bible(), written.note);
     await store.saveTeaching(teaching.id, {
       ...(teaching.teacher ? {} : { teacher: written.teacher }),
     });

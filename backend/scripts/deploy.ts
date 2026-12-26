@@ -5,11 +5,7 @@ import { bundle } from './bundle';
 import { openProject, requireEnv, type Project } from './management-api';
 
 const CODE_LIFETIME_SECONDS = 24 * 60 * 60;
-
-const EMAIL = `<h2>Your Scribesom code</h2>
-<p>Enter this code in the app to sign in:</p>
-<p style="font-size:28px;letter-spacing:4px"><strong>{{ .Token }}</strong></p>
-<p>It works once, for 24 hours. If you did not ask for it, ignore this email.</p>`;
+const SHORTEST_OWNER_CODE = 12;
 
 async function applyMigrations(project: Project): Promise<void> {
   const applied = new Set(
@@ -33,12 +29,19 @@ async function applyMigrations(project: Project): Promise<void> {
 /** Gives the database and the note writer a fresh shared secret on every deployment. */
 async function shareSecrets(project: Project): Promise<void> {
   const secret = randomBytes(32).toString('hex');
+  const ownerCode = process.env.OWNER_CODE?.trim() ?? '';
+  if (ownerCode.length < SHORTEST_OWNER_CODE) {
+    console.info(
+      `::warning::OWNER_CODE is missing or shorter than ${SHORTEST_OWNER_CODE} characters`,
+    );
+  }
   await project.request('/secrets', {
     method: 'POST',
     body: [
       { name: 'NOTE_WRITER_SECRET', value: secret },
       { name: 'GROQ_API_KEY', value: requireEnv('GROQ_API_KEY') },
       { name: 'GEMINI_API_KEY', value: requireEnv('GEMINI_API_KEY') },
+      ...(ownerCode ? [{ name: 'OWNER_CODE', value: ownerCode }] : []),
     ],
   });
   const values = {
@@ -68,17 +71,6 @@ async function configureSignIn(project: Project): Promise<void> {
       refresh_token_rotation_enabled: true,
     },
   });
-  try {
-    await project.request('/config/auth', {
-      method: 'PATCH',
-      body: {
-        mailer_subjects_magic_link: 'Your Scribesom code',
-        mailer_templates_magic_link_content: EMAIL,
-      },
-    });
-  } catch (error) {
-    console.info(`::warning::The sign-in email could not be changed: ${String(error)}`);
-  }
 }
 
 async function showPublicKey(project: Project): Promise<void> {

@@ -1,8 +1,9 @@
-import kingJamesText from '../../../shared/scripture/kjv.txt';
+import compressedKingJames from '../../../shared/scripture/kjv.txt';
 import { readBible, type Bible } from '@shared/scripture/bible';
 import { z } from 'zod';
 import { isSameSecret, reply } from '../lib/http';
 import { createSupabase, readSecretKey } from '../lib/supabase';
+import { unpack } from '../lib/unpack';
 import { createJobStore, loadTeaching } from '../notes/job-store';
 import { jobSchema, runJob } from '../notes/run-job';
 import { createServiceClient } from '../notes/service-client';
@@ -42,7 +43,7 @@ Deno.serve(async (request) => {
       store,
       client: createServiceClient(keys, fetch),
       geminiKey: keys.gemini,
-      bible: () => (bible ??= readBible(kingJamesText)),
+      bible: async () => (bible ??= readBible(await unpack(compressedKingJames))),
       now: Date.now,
       deadline: Date.now() + WORKING_TIME_MS,
     });

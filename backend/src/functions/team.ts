@@ -8,8 +8,7 @@ const MAX_REQUEST_CHARACTERS = 2000;
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 const role = z.enum(['admin', 'member']);
 const requestSchema = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('start'), email }),
-  z.strictObject({ action: z.literal('claim') }),
+  z.strictObject({ action: z.literal('owner'), email, ownerCode: z.string().trim().max(200) }),
   z.strictObject({
     action: z.literal('add'),
     email,
@@ -23,7 +22,7 @@ const requestSchema = z.discriminatedUnion('action', [
 
 const url = Deno.env.get('SUPABASE_URL') ?? '';
 const supabase: Supabase = createSupabase(url, readSecretKey(Deno.env.get));
-const team = createTeamService(supabase, url);
+const team = createTeamService(supabase, url, Deno.env.get('OWNER_CODE') ?? '');
 
 async function handle(request: Request): Promise<Response> {
   const text = await request.text();
@@ -35,17 +34,13 @@ async function handle(request: Request): Promise<Response> {
     return reply({ error: 'invalid_request' }, 400);
   }
 
-  if (body.action === 'start') {
-    const address = request.headers.get('x-forwarded-for')?.split(',')[0].trim() ?? 'unknown';
-    await team.start(body.email, address);
-    return reply({ ok: true });
+  if (body.action === 'owner') {
+    return reply(await team.openAsOwner(body.email, body.ownerCode));
   }
 
   const token = request.headers.get('authorization')?.replace(/^Bearer /i, '') ?? '';
   if (!token) return reply({ error: 'not_allowed' }, 401);
   switch (body.action) {
-    case 'claim':
-      return reply({ isOwner: await team.claim(token) });
     case 'add':
       return reply(await team.add(token, body));
     case 'code':

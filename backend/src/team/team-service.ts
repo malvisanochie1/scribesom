@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { isSameSecret } from '../lib/http';
 import { SupabaseError, type Supabase } from '../lib/supabase';
 
-const HOURLY_CODES_PER_EMAIL = 5;
-const HOURLY_CODES_PER_ADDRESS = 30;
+const HOURLY_OWNER_ATTEMPTS = 10;
+const SHORTEST_OWNER_CODE = 12;
 
 export type TeamProblem =
   'not_allowed' | 'too_many' | 'owner_email_only' | 'last_admin' | 'already_added' | 'not_found';
@@ -21,8 +22,7 @@ const userSchema = z.object({ id: z.string(), email: z.string().optional() });
 const memberSchema = z.object({ user_id: z.string(), email: z.string(), role: z.string() });
 
 export interface TeamService {
-  start(email: string, address: string): Promise<void>;
-  claim(accessToken: string): Promise<boolean>;
+  openAsOwner(email: string, ownerCode: string): Promise<{ code: string }>;
   add(accessToken: string, member: NewMember): Promise<{ code: string }>;
   createCode(accessToken: string, userId: string): Promise<{ code: string }>;
   changeRole(accessToken: string, userId: string, role: 'admin' | 'member'): Promise<void>;
@@ -35,7 +35,11 @@ export interface NewMember {
   role: 'admin' | 'member';
 }
 
-export function createTeamService(supabase: Supabase, supabaseUrl: string): TeamService {
+export function createTeamService(
+  supabase: Supabase,
+  supabaseUrl: string,
+  ownerCode: string,
+): TeamService {
   const findMembers = async (filter: string) =>
     z
       .array(memberSchema)
@@ -82,54 +86,31 @@ export function createTeamService(supabase: Supabase, supabaseUrl: string): Team
     return { userId: link.id, code: link.email_otp };
   };
 
-  const emailCode = (email: string) =>
-    supabase.call('/auth/v1/otp', { method: 'POST', body: { email, create_user: false } });
-
   return {
     /**
-     * Emails a code to an admin. Everyone else hears nothing, and the reply is the
-     * same for all, so it never reveals who is on the team. Before the team exists,
-     * the mail service itself only delivers to the owner of the project.
+     * The owner's code starts the team, and later lets an admin back in after
+     * losing a phone. It answers with the same kind of one-time code members get.
      */
-    async start(email, address) {
-      const isAllowed =
-        (await supabase.rpc('allow_attempt', {
-          p_source: `address:${address}`,
-          p_limit: HOURLY_CODES_PER_ADDRESS,
-        })) === true &&
-        (await supabase.rpc('allow_attempt', {
-          p_source: `email:${email}`,
-          p_limit: HOURLY_CODES_PER_EMAIL,
-        })) === true;
-      if (!isAllowed) throw new TeamError('too_many', 429);
-
-      const hasTeam = (await findMembers('limit=1')).length > 0;
-      if (hasTeam) {
-        const [member] = await findMembers(`email=eq.${encodeURIComponent(email)}`);
-        if (member?.role === 'admin') await emailCode(email).catch(() => {});
-        return;
+    async openAsOwner(email, givenCode) {
+      const isAllowed = await supabase.rpc('allow_attempt', {
+        p_source: 'owner',
+        p_limit: HOURLY_OWNER_ATTEMPTS,
+      });
+      if (isAllowed !== true) throw new TeamError('too_many', 429);
+      if (ownerCode.length < SHORTEST_OWNER_CODE || !isSameSecret(givenCode, ownerCode)) {
+        throw new TeamError('wrong_code', 403);
       }
 
-      const created = await createUser(email);
-      try {
-        await emailCode(email);
-      } catch (error) {
-        if (created) {
-          await supabase.call(`/auth/v1/admin/users/${created.id}`, { method: 'DELETE' });
-        }
-        if (!(error instanceof SupabaseError)) throw error;
-        if (error.status === 429) throw new TeamError('too_many', 429);
-        if (error.code === 'email_address_not_authorized') {
-          throw new TeamError('owner_email_only', 403);
-        }
-        throw error;
+      const admins = await findMembers('role=eq.admin');
+      if (admins.length > 0) {
+        if (!admins.some((admin) => admin.email === email)) throw new TeamError('wrong_code', 403);
+        return { code: (await makeCode(email)).code };
       }
-    },
-
-    async claim(accessToken) {
-      const { id, email } = await identify(accessToken);
-      if (!email) return false;
-      return (await supabase.rpc('claim_ownership', { p_user_id: id, p_email: email })) === true;
+      await createUser(email);
+      const { userId, code } = await makeCode(email);
+      const isFirst = await supabase.rpc('claim_ownership', { p_user_id: userId, p_email: email });
+      if (isFirst !== true) throw new TeamError('wrong_code', 403);
+      return { code };
     },
 
     async add(accessToken, { email, name, role }) {

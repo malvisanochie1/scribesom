@@ -3,7 +3,8 @@ declare const Deno: {
   serve(handler: (request: Request) => Response | Promise<Response>): void;
 };
 
+/** Text files arrive as gzip in base64; see scripts/bundle.ts. */
 declare module '*.txt' {
-  const text: string;
-  export default text;
+  const compressed: string;
+  export default compressed;
 }

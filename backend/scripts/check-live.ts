@@ -120,8 +120,12 @@ async function checkTeam(): Promise<string> {
       isOwner: false,
     },
   );
+  const guess = await call('/functions/v1/team', {
+    body: { action: 'owner', email: adminEmail, ownerCode: 'not-the-owner-code' },
+  });
+  assert.equal(guess.status, 403, 'a wrong owner code was accepted');
   const junk = await call('/functions/v1/team', {
-    body: { action: 'start', email: 'x'.repeat(5000) },
+    body: { action: 'owner', email: 'x'.repeat(5000) },
   });
   assert.equal(junk.status, 413);
   assert.equal((await call('/functions/v1/team', { body: { action: 'drop' } })).status, 400);
