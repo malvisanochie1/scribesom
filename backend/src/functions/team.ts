@@ -22,7 +22,7 @@ const requestSchema = z.discriminatedUnion('action', [
 
 const url = Deno.env.get('SUPABASE_URL') ?? '';
 const supabase: Supabase = createSupabase(url, readSecretKey(Deno.env.get));
-const team = createTeamService(supabase, url, Deno.env.get('OWNER_CODE') ?? '');
+const team = createTeamService(supabase, Deno.env.get('OWNER_CODE') ?? '');
 
 async function handle(request: Request): Promise<Response> {
   const text = await request.text();

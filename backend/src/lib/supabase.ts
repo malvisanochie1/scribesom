@@ -36,6 +36,8 @@ export function readSecretKey(env: (name: string) => string | undefined): string
 export interface Supabase {
   call(path: string, init?: { method?: string; body?: unknown; prefer?: string }): Promise<unknown>;
   rpc(name: string, parameters?: object): Promise<unknown>;
+  /** The person a session belongs to, or null when the session is not valid. */
+  identify(accessToken: string): Promise<string | null>;
   download(path: string): Promise<Uint8Array<ArrayBuffer> | null>;
 }
 
@@ -84,6 +86,13 @@ export function createSupabase(url: string, secretKey: string): Supabase {
     call,
     rpc: (name, parameters = {}) =>
       call(`/rest/v1/rpc/${name}`, { method: 'POST', body: parameters }),
+    async identify(accessToken) {
+      const response = await send('/auth/v1/user', {
+        headers: { apikey: secretKey, Authorization: `Bearer ${accessToken}` },
+      });
+      const parsed = z.object({ id: z.uuid() }).safeParse(await response.json().catch(() => null));
+      return response.ok && parsed.success ? parsed.data.id : null;
+    },
     async download(path) {
       const response = await send(`/storage/v1/object/${path}`, { headers });
       if (response.status === 400 || response.status === 404) {

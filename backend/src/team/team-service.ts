@@ -6,7 +6,13 @@ const HOURLY_OWNER_ATTEMPTS = 10;
 const SHORTEST_OWNER_CODE = 12;
 
 export type TeamProblem =
-  'not_allowed' | 'too_many' | 'owner_email_only' | 'last_admin' | 'already_added' | 'not_found';
+  | 'not_allowed'
+  | 'too_many'
+  | 'wrong_code'
+  | 'owner_email_only'
+  | 'last_admin'
+  | 'already_added'
+  | 'not_found';
 
 export class TeamError extends Error {
   constructor(
@@ -35,27 +41,15 @@ export interface NewMember {
   role: 'admin' | 'member';
 }
 
-export function createTeamService(
-  supabase: Supabase,
-  supabaseUrl: string,
-  ownerCode: string,
-): TeamService {
+export function createTeamService(supabase: Supabase, ownerCode: string): TeamService {
   const findMembers = async (filter: string) =>
     z
       .array(memberSchema)
       .parse(await supabase.call(`/rest/v1/members?select=user_id,email,role&${filter}`));
 
-  const identify = async (accessToken: string) => {
-    const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
-      headers: { apikey: accessToken, Authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!response.ok) throw new TeamError('not_allowed', 401);
-    return userSchema.parse(await response.json());
-  };
-
   const requireAdmin = async (accessToken: string) => {
-    const { id } = await identify(accessToken);
+    const id = await supabase.identify(accessToken);
+    if (!id) throw new TeamError('not_allowed', 401);
     const [member] = await findMembers(`user_id=eq.${id}`);
     if (member?.role !== 'admin') throw new TeamError('not_allowed', 403);
   };

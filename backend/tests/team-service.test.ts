@@ -30,11 +30,12 @@ const supabase: Supabase = {
     members.push({ user_id: id, email, role: 'admin' });
     return true;
   },
+  identify: async () => null,
   download: async () => null,
 };
 
 const open = (email: string, code: string, ownerCode = OWNER_CODE) =>
-  createTeamService(supabase, 'https://server', ownerCode).openAsOwner(email, code);
+  createTeamService(supabase, ownerCode).openAsOwner(email, code);
 
 beforeEach(() => {
   members = [];

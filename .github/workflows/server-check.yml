@@ -3,7 +3,7 @@ name: Server check
 on:
   push:
     branches: [team-server]
-    paths: ['.github/workflows/server-check.yml', 'backend/scripts/check-live.ts']
+    paths: ['backend/**', 'shared/**', '.github/workflows/server-check.yml']
   workflow_dispatch:
     inputs:
       minutes:
