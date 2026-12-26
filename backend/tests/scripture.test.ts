@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { readBible } from './bible';
-import { BOOKS } from './books';
-import { formatReference, parseReference } from './reference';
+import { readBible } from '@shared/scripture/bible';
+import { BOOKS } from '@shared/scripture/books';
+import { formatReference, parseReference } from '@shared/scripture/reference';
 
 const bible = readBible(
-  readFileSync(new URL('../../../assets/scripture/kjv.txt', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../shared/scripture/kjv.txt', import.meta.url), 'utf8'),
 );
 const normalise = (text: string) => {
   const reference = parseReference(text);

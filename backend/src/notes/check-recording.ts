@@ -1,10 +1,7 @@
 import { z } from 'zod';
-import { BACKUP_WRITING_MODEL, WRITING_MODELS } from '@/config/services';
-import type { Note, NoteBlock, NoteFlag } from './note.types';
-import type { ServiceClient } from './service-client';
-import { formatClock, parseClock } from './transcribe';
-import { tryInOrder } from './try-in-order';
-import { condense } from './write-note';
+import { formatClock, parseClock } from '@shared/notes/clock';
+import type { Note, NoteBlock, NoteFlag } from '@shared/notes/note.types';
+import type { WritingTask } from './writing-task';
 
 const MAX_FLAGS = 20;
 
@@ -88,40 +85,8 @@ function lineIds(note: Note): Set<string> {
   ]);
 }
 
-/** Compares the finished note with everything that was said and flags what does not match. */
-export async function checkRecording(
-  client: ServiceClient,
-  note: Note,
-  transcript: string,
-): Promise<Note> {
-  const contentWith = (source: string) => `NOTE\n${describeNote(note)}\n\nTRANSCRIPT\n${source}`;
-  const { review, isFullyChecked } = await tryInOrder([
-    ...WRITING_MODELS.map((model) => async () => ({
-      review: reviewSchema.parse(
-        await client.generate(model, {
-          instructions: REVIEW_INSTRUCTIONS,
-          content: contentWith(transcript),
-          schema: REVIEW_SHAPE,
-          effort: 'medium',
-        }),
-      ),
-      isFullyChecked: true,
-    })),
-    async () => {
-      const source = await condense(client, transcript);
-      return {
-        review: reviewSchema.parse(
-          await client.chat(
-            BACKUP_WRITING_MODEL,
-            `${REVIEW_INSTRUCTIONS}\n\nReply with JSON only: {"issues":[{"id":"","kind":"","reason":"","suggestion":"","at":"MM:SS"}]}`,
-            contentWith(source),
-          ),
-        ),
-        isFullyChecked: source === transcript,
-      };
-    },
-  ]);
-
+function addFlags(note: Note, reply: unknown, isFullyChecked: boolean): Note {
+  const review = reviewSchema.parse(reply);
   const known = lineIds(note);
   const flags = review.issues
     .filter(({ id }) => known.has(id))
@@ -149,5 +114,23 @@ export async function checkRecording(
     ...note,
     flags: [...earlier, ...flags],
     isFullyChecked,
+  };
+}
+
+/** Compares the finished note with everything that was said and flags what does not match. */
+export function comparingTask(note: Note, transcript: string): WritingTask<Note> {
+  const contentWith = (source: string) => `NOTE\n${describeNote(note)}\n\nTRANSCRIPT\n${source}`;
+  return {
+    request: {
+      instructions: REVIEW_INSTRUCTIONS,
+      content: contentWith(transcript),
+      schema: REVIEW_SHAPE,
+      effort: 'medium',
+    },
+    backup: (source) => ({
+      instructions: `${REVIEW_INSTRUCTIONS}\n\nReply with JSON only: {"issues":[{"id":"","kind":"","reason":"","suggestion":"","at":"MM:SS"}]}`,
+      content: contentWith(source),
+    }),
+    parse: (reply, sawWholeTeaching) => addFlags(note, reply, sawWholeTeaching),
   };
 }

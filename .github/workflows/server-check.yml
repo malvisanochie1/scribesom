@@ -1,0 +1,51 @@
+name: Server check
+
+on:
+  push:
+    branches: [team-server]
+    paths: ['.github/workflows/server-check.yml', 'backend/scripts/check-live.ts']
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How many minutes of a public domain talk to use
+        default: '12'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-server
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      MINUTES: ${{ inputs.minutes || '12' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Cut a public domain talk into parts
+        run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir talk
+          base=https://archive.org/download/sermonsfirstseries_1307_librivox
+          for number in 29 28 27; do
+            curl -sSLf "$base/sermonsfirstseries_${number}_wesley.mp3" -o "$number.mp3"
+            echo "file '$number.mp3'" >> parts.txt
+          done
+          ffmpeg -v error -f concat -i parts.txt -t "$((MINUTES * 60))" -ar 16000 -ac 1 -c:a aac -b:a 32k \
+            -f segment -segment_time 600 -reset_timestamps 1 talk/clip-%03d.m4a
+          ls -l talk
+      - run: npm run --silent check:live -- talk
+        env:
+          SUPABASE_PROJECT: gsdjrxsidxfsbeygevbc
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

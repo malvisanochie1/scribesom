@@ -1,11 +1,9 @@
-import { GEMINI_URL, GROQ_URL } from '@/config/services';
-import { concatBytes } from '../audio/byte-source';
-import type { AudioClip } from '../audio/audio.types';
+import { GEMINI_URL, GROQ_URL } from './models';
 import { ServiceError, type ServiceErrorKind, type ServiceName } from './service-error';
 
-const REQUEST_TIMEOUT_MS = 180000;
-/** Waits up to this long happen on the spot; longer ones send the teaching to the queue. */
-const LONGEST_INLINE_WAIT_SECONDS = 70;
+const REQUEST_TIMEOUT_MS = 110000;
+/** Waits up to this long happen on the spot; longer ones go back to the queue. */
+const LONGEST_INLINE_WAIT_SECONDS = 20;
 const MAX_ATTEMPTS = 3;
 /** A busy model rarely recovers in seconds, so the next one gets its turn quickly. */
 const MAX_BUSY_ATTEMPTS = 2;
@@ -25,13 +23,20 @@ export type HttpFetch = (
   text(): Promise<string>;
 }>;
 
+export interface AudioPart {
+  bytes: Uint8Array<ArrayBuffer>;
+  mimeType: string;
+  fileName: string;
+  startSeconds: number;
+}
+
 export interface ServiceKeys {
   groq: string;
   gemini: string;
 }
 
 export interface ServiceClient {
-  transcribe(model: string, clip: AudioClip, prompt: string): Promise<unknown>;
+  transcribe(model: string, clip: AudioPart, prompt: string): Promise<unknown>;
   chat(model: string, instructions: string, content: string): Promise<unknown>;
   generate(model: string, request: GenerateRequest): Promise<unknown>;
 }
@@ -42,7 +47,17 @@ export interface GenerateRequest {
   schema: object;
   /** How long the model may think: quick jobs stay quick. */
   effort: 'low' | 'medium';
-  audio?: AudioClip;
+  audio?: AudioPart;
+}
+
+function concatBytes(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const joined = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    joined.set(part, offset);
+    offset += part.length;
+  }
+  return joined;
 }
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -85,6 +100,62 @@ function parseJson(text: string, service: ServiceName): unknown {
   }
 }
 
+export interface GeminiHttpRequest {
+  url: string;
+  headers: Record<string, string>;
+  body: object;
+}
+
+export function buildGeminiRequest(
+  key: string,
+  model: string,
+  { instructions, content, schema, effort, audio }: GenerateRequest,
+): GeminiHttpRequest {
+  const parts: object[] = [{ text: content }];
+  if (audio) {
+    parts.unshift({ inlineData: { mimeType: audio.mimeType, data: toBase64(audio.bytes) } });
+  }
+  return {
+    url: `${GEMINI_URL}/models/${model}:generateContent`,
+    headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+    body: {
+      systemInstruction: { parts: [{ text: instructions }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        thinkingConfig: { thinkingLevel: effort },
+        responseMimeType: 'application/json',
+        responseSchema: schema,
+      },
+    },
+  };
+}
+
+export function parseGeminiReply(reply: string): unknown {
+  const parsed = parseJson(reply, 'gemini') as {
+    candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+  };
+  const answer = (parsed.candidates?.[0]?.content?.parts ?? [])
+    .filter((part) => !part.thought)
+    .map((part) => part.text ?? '')
+    .join('');
+  return parseJson(answer, 'gemini');
+}
+
+/** Turns an unsuccessful reply into an error that says what to do next. */
+export function describeRefusal(
+  service: ServiceName,
+  status: number,
+  body: string,
+  retryAfter: string | null,
+): ServiceError {
+  return new ServiceError(
+    classify(status, body),
+    service,
+    `${status} ${body.slice(0, 400)}`,
+    readRetryDelay(body, retryAfter),
+  );
+}
+
 const defaultSleep = (seconds: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
 
@@ -110,12 +181,7 @@ export function createServiceClient(
       });
       const text = await response.text();
       if (response.status >= 200 && response.status < 300) return text;
-      throw new ServiceError(
-        classify(response.status, text),
-        service,
-        `${response.status} ${text.slice(0, 400)}`,
-        readRetryDelay(text, response.headers.get('retry-after')),
-      );
+      throw describeRefusal(service, response.status, text, response.headers.get('retry-after'));
     } catch (error) {
       if (error instanceof ServiceError) throw error;
       if (controller.signal.aborted) throw new ServiceError('slow', service, 'timed out');
@@ -206,33 +272,9 @@ export function createServiceClient(
       return parseJson(parsed.choices?.[0]?.message?.content ?? '', 'groq');
     },
 
-    async generate(model, { instructions, content, schema, effort, audio }) {
-      const parts: object[] = [{ text: content }];
-      if (audio) {
-        parts.unshift({ inlineData: { mimeType: audio.mimeType, data: toBase64(audio.bytes) } });
-      }
-      const reply = await send(
-        'gemini',
-        `${GEMINI_URL}/models/${model}:generateContent`,
-        { 'x-goog-api-key': keys.gemini, 'Content-Type': 'application/json' },
-        JSON.stringify({
-          systemInstruction: { parts: [{ text: instructions }] },
-          contents: [{ role: 'user', parts }],
-          generationConfig: {
-            thinkingConfig: { thinkingLevel: effort },
-            responseMimeType: 'application/json',
-            responseSchema: schema,
-          },
-        }),
-      );
-      const parsed = parseJson(reply, 'gemini') as {
-        candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
-      };
-      const answer = (parsed.candidates?.[0]?.content?.parts ?? [])
-        .filter((part) => !part.thought)
-        .map((part) => part.text ?? '')
-        .join('');
-      return parseJson(answer, 'gemini');
+    async generate(model, request) {
+      const { url, headers, body } = buildGeminiRequest(keys.gemini, model, request);
+      return parseGeminiReply(await send('gemini', url, headers, JSON.stringify(body)));
     },
   };
 }

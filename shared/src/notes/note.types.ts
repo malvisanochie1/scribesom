@@ -51,11 +51,4 @@ export const transcriptSegmentSchema = z.object({
   isUnclear: z.boolean(),
 });
 
-export const transcriptSchema = z.object({
-  clipsDone: z.number().int().nonnegative(),
-  clipsTotal: z.number().int().nonnegative(),
-  segments: z.array(transcriptSegmentSchema),
-});
-
 export type TranscriptSegment = z.infer<typeof transcriptSegmentSchema>;
-export type Transcript = z.infer<typeof transcriptSchema>;

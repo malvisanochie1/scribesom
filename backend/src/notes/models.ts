@@ -8,7 +8,3 @@ export const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta';
 
 /** Most the backup model accepts in one free request, in characters of teaching. */
 export const BACKUP_PART_CHARACTERS = 14000;
-
-export const CLIP_SECONDS = 600;
-export const CLIP_OVERLAP_SECONDS = 5;
-export const MAX_CLIP_BYTES = 14 << 20;

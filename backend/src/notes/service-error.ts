@@ -17,11 +17,3 @@ export class ServiceError extends Error {
     this.name = 'ServiceError';
   }
 }
-
-/** The recording itself has nothing to write about. */
-export class NoSpeechError extends Error {
-  constructor() {
-    super('No speech was found in the recording');
-    this.name = 'NoSpeechError';
-  }
-}
