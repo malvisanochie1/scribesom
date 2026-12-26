@@ -109,15 +109,20 @@ def check_recording() -> None:
     print("Recording survived a force-stop")
 
 
+def hide_keyboard() -> None:
+    """The keyboard moves the page, so it goes away before anything else is tapped."""
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1.5)
+
+
 def sign_in() -> None:
     find("^Sign in$", 90)
     for label, variable in (("^Email$", "SIGN_IN_EMAIL"), ("^Code$", "SIGN_IN_CODE")):
         tap(label, is_field=True)
         adb("shell", "input", "text", os.environ[variable])
         time.sleep(1)
-    adb("shell", "input", "keyevent", "KEYCODE_ENTER")
-    time.sleep(1)
-    find("^Email$")
+        hide_keyboard()
     x, y = [centre for label, centre in visible_nodes() if label == "Sign in"][-1]
     adb("shell", "input", "tap", str(x), str(y))
     find("^Record a teaching", 60)
