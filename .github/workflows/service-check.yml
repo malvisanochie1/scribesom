@@ -14,6 +14,8 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT: gsdjrxsidxfsbeygevbc
         run: |
           failed=0
           report() {
@@ -49,6 +51,30 @@ jobs:
             jq -r '.models[].name' gemini.json | grep -i 'gemini' | sort | sed 's/^/  /'
           else
             report GEMINI_API_KEY rejected
+          fi
+
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            report SUPABASE_ACCESS_TOKEN missing
+          else
+            api="https://api.supabase.com/v1/projects/$SUPABASE_PROJECT"
+            ask() {
+              curl -sS -m 30 -o reply.json -w '%{http_code}' \
+                -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' "$@"
+            }
+            status=$(ask "$api")
+            if [ "$status" = 200 ]; then
+              report SUPABASE_ACCESS_TOKEN working
+              jq -r '"  \(.name), \(.region), \(.status), Postgres \(.database.version)"' reply.json
+            else
+              report SUPABASE_ACCESS_TOKEN "rejected ($status)"
+            fi
+            echo "  database: $(ask "$api/database/query" -d '{"query":"select count(*) as tables from pg_tables where schemaname = $$public$$"}') $(head -c 200 reply.json)"
+            echo "  migrations: $(ask "$api/database/migrations")"
+            echo "  auth config: $(ask "$api/config/auth")"
+            jq -r '"    signups disabled: \(.disable_signup), custom smtp: \(.smtp_host != null), emails an hour: \(.rate_limit_email_sent), code length: \(.mailer_otp_length)"' reply.json || true
+            echo "  functions: $(ask "$api/functions") $(jq -r 'length' reply.json)"
+            echo "  function secrets: $(ask "$api/secrets")"
+            echo "  api keys: $(ask "$api/api-keys")"
           fi
 
           exit $failed
