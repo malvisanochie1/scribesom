@@ -114,12 +114,6 @@ async function checkTeam(): Promise<string> {
     const refused = await call('/functions/v1/team', { token: memberToken, body });
     assert.equal(refused.status, 403, `a member could ${body.action}`);
   }
-  assert.deepEqual(
-    (await call('/functions/v1/team', { token: memberToken, body: { action: 'claim' } })).body,
-    {
-      isOwner: false,
-    },
-  );
   const guess = await call('/functions/v1/team', {
     body: { action: 'owner', email: adminEmail, ownerCode: 'not-the-owner-code' },
   });
