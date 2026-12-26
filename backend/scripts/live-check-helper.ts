@@ -31,6 +31,18 @@ Deno.serve(async (request) => {
   try {
     const body = requestSchema.parse(await request.json());
     if (body.action === 'delete') {
+      const teachings = z
+        .array(z.object({ id: z.string(), clips: z.array(z.object({ name: z.string() })) }))
+        .parse(
+          await supabase.call(`/rest/v1/teachings?select=id,clips&created_by=eq.${body.userId}`),
+        );
+      for (const { id, clips } of teachings) {
+        await supabase.call('/storage/v1/object/recordings', {
+          method: 'DELETE',
+          body: { prefixes: clips.map(({ name }) => `${id}/${name}`) },
+        });
+        await supabase.call(`/rest/v1/teachings?id=eq.${id}`, { method: 'DELETE' });
+      }
       await supabase.call(`/auth/v1/admin/users/${body.userId}`, { method: 'DELETE' });
       return reply({ ok: true });
     }

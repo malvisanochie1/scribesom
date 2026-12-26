@@ -9,8 +9,8 @@ import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { reportError } from '@/lib/diagnostics';
 import { deviceFiles } from '@/lib/files';
-import { runNoteQueue } from '../notes/note-queue';
-import { useSettings } from '../settings/settings.store';
+import { runOutbox } from '../teachings/outbox';
+import { useTeam } from '../team/team.store';
 import { RECORDING_PREFIX } from '../teachings/teaching-files';
 import { useTeachings } from '../teachings/teachings.store';
 import { createRecorder } from './create-recorder';
@@ -104,7 +104,7 @@ export const useRecording = create<RecordingState>()((set, get) => {
     void setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false }).catch(
       (error) => reportError('release microphone', error),
     );
-    void runNoteQueue();
+    void runOutbox();
   };
 
   const openMicrophone = async (teachingId: string) => {
@@ -178,7 +178,7 @@ export const useRecording = create<RecordingState>()((set, get) => {
         await useTeachings.getState().add({
           id: teachingId,
           title: '',
-          teacher: useSettings.getState().usualTeacher,
+          teacher: useTeam.getState().church.usualTeacher,
           recordedAt: new Date(startedAt).toISOString(),
           source: 'microphone',
           audioFile: `${teachingId}${RECORDING_EXTENSION}`,

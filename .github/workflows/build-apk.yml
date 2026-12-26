@@ -26,9 +26,6 @@ jobs:
       - run: npm ci
       - name: Build APK
         run: eas build --platform android --profile preview --non-interactive --wait --json > build.json
-        env:
-          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_KEY }}
       - name: Publish download link
         run: |
           echo "APK: $(jq -r '.[0].artifacts.buildUrl' build.json)" | tee -a "$GITHUB_STEP_SUMMARY"

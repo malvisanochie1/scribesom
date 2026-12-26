@@ -4,7 +4,7 @@ import { Appear } from '@/components/motion/Appear';
 import { Text } from '@/components/ui/Text';
 import { cn } from '@/lib/cn';
 import { openFlags } from '../note-edits';
-import type { Note, NoteBlock } from '../note.types';
+import type { Note, NoteBlock } from '@shared/notes/note.types';
 import { FlagCard, type FlagActions } from './FlagCard';
 
 interface Props {

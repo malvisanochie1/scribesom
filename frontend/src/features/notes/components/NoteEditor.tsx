@@ -15,7 +15,7 @@ import {
   type NoteField,
   type NoteList,
 } from '../note-edits';
-import type { Note } from '../note.types';
+import type { Note } from '@shared/notes/note.types';
 
 interface Props {
   note: Note;

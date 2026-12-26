@@ -1,4 +1,4 @@
-import type { NoteBlock } from '../notes/note.types';
+import type { NoteBlock } from '@shared/notes/note.types';
 import { byline, type NoteDocument } from './note-document';
 
 const RIBBON = '#7A1F2E';

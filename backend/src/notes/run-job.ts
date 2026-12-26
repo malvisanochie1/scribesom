@@ -32,7 +32,7 @@ import type { WritingTask } from './writing-task';
 
 const FEWEST_WORDS = 25;
 const MAX_ROUNDS = 60;
-const ANSWER_TIMEOUT_MS = 285_000;
+const ANSWER_TIMEOUT_MS = 205_000;
 const ANSWER_CHECK_SECONDS = 10;
 const BUSY_WAIT_SECONDS = 120;
 const LIMIT_WAIT_SECONDS = 15 * 60;

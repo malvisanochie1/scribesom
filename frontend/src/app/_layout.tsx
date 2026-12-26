@@ -13,11 +13,14 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorScreen } from '@/components/ui/ErrorScreen';
-import { needsSignIn, useAuth } from '@/features/auth/auth.store';
-import { registerBackgroundQueue } from '@/features/notes/background-queue';
-import { retryOfflineTeachings, runNoteQueue, watchNoteQueue } from '@/features/notes/note-queue';
-import { useSettings } from '@/features/settings/settings.store';
+import { useAuth } from '@/features/auth/auth.store';
+import { useTeam } from '@/features/team/team.store';
+import { registerBackgroundSync } from '@/features/teachings/background-sync';
+import { hurryOutbox } from '@/features/teachings/outbox';
+import { watchTeachings } from '@/features/teachings/sync';
 import { useTeachings } from '@/features/teachings/teachings.store';
+import { setRemoteReporter } from '@/lib/diagnostics';
+import { callProcedure } from '@/lib/server';
 import { fonts, palette } from '@/theme';
 
 export { ErrorScreen as ErrorBoundary };
@@ -34,30 +37,32 @@ export default function RootLayout() {
     [fonts['reading-semibold']]: Literata_600SemiBold,
   });
   const isAuthLoaded = useAuth((state) => state.isLoaded);
-  const mustSignIn = useAuth(needsSignIn);
+  const isSignedIn = useAuth((state) => state.session !== null);
   const areTeachingsLoaded = useTeachings((state) => state.isLoaded);
   const isReady = (areFontsLoaded || fontError) && isAuthLoaded && areTeachingsLoaded;
 
   useEffect(() => {
-    void (async () => {
-      const { load, isLoaded } = useTeachings.getState();
-      await Promise.all([
-        useAuth.getState().load(),
-        useSettings.getState().load(),
-        isLoaded ? undefined : load(),
-      ]);
-      void runNoteQueue();
-      void registerBackgroundQueue();
-    })();
-    const stopWatching = watchNoteQueue();
+    void useAuth.getState().load();
+    void useTeam.getState().load();
+    if (!useTeachings.getState().isLoaded) void useTeachings.getState().load();
+  }, []);
+
+  useEffect(() => {
+    if (!isSignedIn || !areTeachingsLoaded) return;
+    setRemoteReporter(async (place, detail) => {
+      await callProcedure('report_problem', { p_place: place, p_detail: detail });
+    });
+    void registerBackgroundSync();
+    const stopWatching = watchTeachings();
     const network = addNetworkStateListener(({ isInternetReachable }) => {
-      if (isInternetReachable) void retryOfflineTeachings();
+      if (isInternetReachable) void hurryOutbox();
     });
     return () => {
+      setRemoteReporter(null);
       stopWatching();
       network.remove();
     };
-  }, []);
+  }, [areTeachingsLoaded, isSignedIn]);
 
   useEffect(() => {
     if (isReady) void SplashScreen.hideAsync().catch(() => {});
@@ -71,15 +76,16 @@ export default function RootLayout() {
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.page } }}
       >
-        <Stack.Protected guard={mustSignIn}>
+        <Stack.Protected guard={!isSignedIn}>
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
-        <Stack.Protected guard={!mustSignIn}>
+        <Stack.Protected guard={isSignedIn}>
           <Stack.Screen name="index" />
           <Stack.Screen name="record" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="teaching/[id]" />
           <Stack.Screen name="settings" />
-          <Stack.Screen name="keys" />
+          <Stack.Screen name="team" />
+          <Stack.Screen name="problems" />
         </Stack.Protected>
       </Stack>
     </SafeAreaProvider>

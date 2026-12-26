@@ -3,19 +3,15 @@ import { memo } from 'react';
 import { View } from 'react-native';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Text } from '@/components/ui/Text';
-import { hasServiceKeys, useSettings } from '@/features/settings/settings.store';
 import { cn } from '@/lib/cn';
 import { formatDay } from '@/lib/format';
 import { describeDetails, describeStatus, teachingTitle } from '../describe-teaching';
 import type { Teaching } from '../teaching.types';
-import { useTeachings } from '../teachings.store';
 
 export const TeachingRow = memo(function TeachingRow({ teaching }: { teaching: Teaching }) {
   const router = useRouter();
-  const progress = useTeachings((state) => state.progress[teaching.id]);
-  const hasKey = useSettings(hasServiceKeys);
   const { id, status, recordedAt } = teaching;
-  const statusText = describeStatus(teaching, progress, hasKey);
+  const statusText = describeStatus(teaching);
   const details = [formatDay(recordedAt), describeDetails(teaching)].filter(Boolean).join(', ');
 
   return (

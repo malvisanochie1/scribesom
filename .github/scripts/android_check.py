@@ -49,7 +49,7 @@ def visible_nodes() -> list[tuple[str, tuple[int, int]]]:
     return nodes
 
 
-def find(pattern: str, seconds: int = 30) -> tuple[int, int]:
+def find(pattern: str, seconds: int = 30, is_field: bool = False) -> tuple[int, int]:
     deadline = time.time() + seconds
     while time.time() < deadline:
         nodes = visible_nodes()
@@ -62,15 +62,15 @@ def find(pattern: str, seconds: int = 30) -> tuple[int, int]:
         matches = [centre for label, centre in nodes if re.search(pattern, label, re.IGNORECASE)]
         if matches:
             # A text box comes after the label that shares its name.
-            return matches[-1] if pattern.startswith("^Paste") else matches[0]
+            return matches[-1] if is_field else matches[0]
         time.sleep(1)
     screenshot("not-found")
     print("On screen:", [label for label, _ in visible_nodes()])
     sys.exit(f"FAILED: could not find '{pattern}'")
 
 
-def tap(pattern: str, seconds: int = 30) -> None:
-    x, y = find(pattern, seconds)
+def tap(pattern: str, seconds: int = 30, is_field: bool = False) -> None:
+    x, y = find(pattern, seconds, is_field)
     adb("shell", "input", "tap", str(x), str(y))
     time.sleep(1.5)
 
@@ -104,28 +104,28 @@ def check_recording() -> None:
 
     adb("shell", "am", "force-stop", PACKAGE)
     open_app()
-    find("Saved\\. Add your keys")
+    find("preparing|Sending|Listening|Writing|No teaching could be heard", 60)
     screenshot("recovered-after-kill")
     print("Recording survived a force-stop")
 
 
-def add_key(title: str, variable: str) -> None:
-    tap(f"^Paste your {title} key")
-    adb("shell", "input", "text", os.environ[variable])
-    time.sleep(1.5)
-    tap("^Check and save")
-    time.sleep(6)
+def sign_in() -> None:
+    find("^Sign in$", 90)
+    for label, variable in (("^Email$", "SIGN_IN_EMAIL"), ("^Code$", "SIGN_IN_CODE")):
+        tap(label, is_field=True)
+        adb("shell", "input", "text", os.environ[variable])
+        time.sleep(1)
+    adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+    time.sleep(1)
+    find("^Email$")
+    x, y = [centre for label, centre in visible_nodes() if label == "Sign in"][-1]
+    adb("shell", "input", "tap", str(x), str(y))
+    find("^Record a teaching", 60)
+    screenshot("home")
+    print("Signed in")
 
 
 def check_note() -> None:
-    tap("^Add keys")
-    add_key("Groq", "GROQ_API_KEY")
-    add_key("Gemini", "GEMINI_API_KEY")
-    find("^Saved and working")
-    screenshot("keys-saved")
-    print("Keys accepted")
-    tap("^Back$")
-
     tap("^Upload a recording")
     time.sleep(4)
     tap("^Show roots")
@@ -134,6 +134,14 @@ def check_note() -> None:
     tap(r"^talk\.m4a")
     find("being prepared|Your recording is safe", 60)
     screenshot("preparing")
+    time.sleep(25)
+    adb("shell", "am", "force-stop", PACKAGE)
+    print("App closed while the server writes")
+    time.sleep(150)
+    open_app()
+    find("^Record a teaching", 60)
+    screenshot("home-after-return")
+    tap("6 min")
     find("^Approve this note", 900)
     screenshot("note")
     print("Note prepared")
@@ -158,9 +166,7 @@ def main() -> None:
     adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS", is_quiet=True)
     adb("push", str(TALK), "/sdcard/Download/talk.m4a")
     open_app()
-    find("^Record a teaching", 90)
-    screenshot("home")
-    print("App opened")
+    sign_in()
     check_recording()
     check_note()
 

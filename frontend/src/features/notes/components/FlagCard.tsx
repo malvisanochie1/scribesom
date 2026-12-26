@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
 import { formatDuration } from '@/lib/format';
-import type { NoteFlag } from '../note.types';
+import type { NoteFlag } from '@shared/notes/note.types';
 
 const TITLES: Record<NoteFlag['kind'], string> = {
   scripture: 'Check this scripture',
@@ -14,6 +14,8 @@ const TITLES: Record<NoteFlag['kind'], string> = {
 
 export interface FlagActions {
   playingId: string | null;
+  /** False once neither this phone nor the server holds the recording. */
+  canListen: boolean;
   onListen(flag: NoteFlag): void;
   onApply(flag: NoteFlag): void;
   onDismiss(flag: NoteFlag): void;
@@ -48,7 +50,7 @@ export function FlagCard({ flag, actions }: { flag: NoteFlag; actions: FlagActio
           label={kind === 'missing' ? 'Leave it out' : 'Keep as it is'}
           onPress={() => actions.onDismiss(flag)}
         />
-        {atSeconds !== undefined && (
+        {actions.canListen && atSeconds !== undefined && (
           <Button
             isCompact
             variant="quiet"

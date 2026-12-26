@@ -1,5 +1,5 @@
 import { describeLength, formatTime } from '@/lib/format';
-import type { PreparationProgress } from '../notes/prepare-note';
+import type { PreparationProgress } from '@shared/teachings/teaching-row';
 import { openFlags } from '../notes/note-edits';
 import type { Teaching } from './teaching.types';
 
@@ -24,16 +24,22 @@ export function describeProgress(progress: PreparationProgress | undefined): str
 }
 
 /** One plain sentence about where a teaching stands. */
-export function describeStatus(
-  teaching: Teaching,
-  progress: PreparationProgress | undefined,
-  hasKey: boolean,
-): string {
-  const { status, note, waitReason, retryAt, failure } = teaching;
+export function describeStatus(teaching: Teaching): string {
+  const { status, note, waitReason, retryAt, failure, progress, clips, clipsSent = 0 } = teaching;
+  if (teaching.hasConflict) return 'Changed by someone else too';
   switch (status) {
     case 'recording':
       return 'Recording now';
+    case 'sending':
+      return clips && clips.length > 1
+        ? `Sending, part ${Math.min(clipsSent + 1, clips.length)} of ${clips.length}`
+        : 'Sending the recording';
     case 'preparing':
+      if (waitReason === 'limit' && retryAt) {
+        return `Free limit reached, continues at ${formatTime(retryAt)}`;
+      }
+      if (waitReason === 'busy') return 'The writing service is busy, trying again soon';
+      if (waitReason === 'service') return 'Paused. Your admin has been told why';
       return describeProgress(progress);
     case 'ready': {
       const count = note ? openFlags(note).length : 0;
@@ -48,14 +54,9 @@ export function describeStatus(
       if (failure === 'missing-audio') return 'The recording is no longer on this phone';
       return 'The note could not be prepared';
     default:
-      if (!hasKey) return 'Saved. Add your keys to prepare the note';
-      if (waitReason === 'offline') return 'Saved. Waiting for internet';
-      if (waitReason === 'key') return 'Saved. A key needs to be replaced';
-      if (waitReason === 'limit' && retryAt) {
-        return `Saved. Free limit reached, continues at ${formatTime(retryAt)}`;
-      }
-      if (waitReason === 'busy') return 'Saved. The service is busy, trying again soon';
-      return 'Saved. Waiting its turn';
+      return waitReason === 'offline'
+        ? 'Saved on this phone. Waiting for internet'
+        : 'Saved on this phone. Waiting its turn';
   }
 }
 

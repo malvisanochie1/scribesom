@@ -212,7 +212,7 @@ describe('runJob', () => {
     const runs = await server.run(100);
     expect(server.finished?.status).toBe('ready');
     expect(server.requests).toHaveLength(3);
-    expect(runs).toBeGreaterThan(25);
+    expect(runs).toBeGreaterThan(15);
   });
 
   it('rests until the free limit resets, keeping what it heard', async () => {

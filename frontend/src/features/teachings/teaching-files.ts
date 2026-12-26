@@ -1,10 +1,10 @@
 import { deviceFiles } from '@/lib/files';
 import { reportError } from '@/lib/diagnostics';
-import { transcriptSchema, type Transcript } from '../notes/note.types';
 import { teachingSchema, type Teaching } from './teaching.types';
 
 const TEACHING_SUFFIX = '.teaching.json';
-const transcriptName = (id: string) => `${id}.transcript.json`;
+/** Left behind by versions that wrote notes on the phone. */
+const oldTranscriptName = (id: string) => `${id}.transcript.json`;
 
 export const RECORDING_PREFIX = 'teaching-';
 
@@ -14,23 +14,8 @@ export async function saveTeaching(teaching: Teaching): Promise<void> {
 
 export async function deleteTeachingFiles({ id, audioFile }: Teaching): Promise<void> {
   await deviceFiles.deleteRecord(`${id}${TEACHING_SUFFIX}`);
-  await deviceFiles.deleteRecord(transcriptName(id));
-  await deviceFiles.deleteRecording(audioFile);
-}
-
-export async function saveTranscript(id: string, transcript: Transcript): Promise<void> {
-  await deviceFiles.writeRecord(transcriptName(id), JSON.stringify(transcript));
-}
-
-export async function loadTranscript(id: string): Promise<Transcript | null> {
-  const content = await deviceFiles.readRecord(transcriptName(id));
-  if (!content) return null;
-  try {
-    return transcriptSchema.parse(JSON.parse(content));
-  } catch (error) {
-    reportError('load transcript', error);
-    return null;
-  }
+  await deviceFiles.deleteRecord(oldTranscriptName(id));
+  if (audioFile) await deviceFiles.deleteRecording(audioFile);
 }
 
 /** Gives a recording that lost its record a fresh one, so no teaching ever disappears. */

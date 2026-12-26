@@ -11,8 +11,7 @@
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run",
-    "check:live": "tsx src/features/notes/prepare-note.live.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "@expo-google-fonts/figtree": "^0.4.1",
@@ -65,7 +64,6 @@
     "eslint-config-expo": "^58.0.4",
     "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.6.14",
-    "tsx": "^4.23.16",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   }

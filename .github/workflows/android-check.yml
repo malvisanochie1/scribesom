@@ -14,8 +14,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    concurrency:
+      group: deploy-server
     env:
       APK: ${{ inputs.apk }}
+      SUPABASE_PROJECT: gsdjrxsidxfsbeygevbc
     steps:
       - uses: actions/checkout@v4
       - name: Allow hardware acceleration
@@ -30,10 +33,19 @@ jobs:
           ls -l app.apk
           curl -sSLfo talk.mp3 https://archive.org/download/sermonsfirstseries_1307_librivox/sermonsfirstseries_29_wesley.mp3
           ffmpeg -v error -i talk.mp3 -t 360 -ac 1 -c:a aac -b:a 48k talk.m4a
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - name: Borrow a test account
+        working-directory: backend
+        run: npm run --silent test:account -- create
         env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           target: google_apis
@@ -42,6 +54,12 @@ jobs:
           cores: 4
           ram-size: 4096M
           script: python3 .github/scripts/android_check.py
+      - name: Return the test account
+        if: always()
+        working-directory: backend
+        run: npm run --silent test:account -- delete
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

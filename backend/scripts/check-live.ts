@@ -238,4 +238,7 @@ try {
     'select created_at, place, left(detail, 300) as detail from public.problems order by id desc limit 12',
   );
   console.info('Problems on record:', JSON.stringify(problems, null, 1));
+  await project.query(
+    `delete from public.problems where created_at >= to_timestamp(${run / 1000})`,
+  );
 }

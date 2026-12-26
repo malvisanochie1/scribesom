@@ -22,16 +22,17 @@ import {
   resolveFlag,
   tidyNote,
 } from '@/features/notes/note-edits';
-import { retryTeaching } from '@/features/notes/note-queue';
-import { loadBible } from '@/features/notes/note-service';
-import type { Note } from '@/features/notes/note.types';
+import type { Note } from '@shared/notes/note.types';
 import { useMomentPlayer } from '@/features/notes/use-moment-player';
-import { hasServiceKeys, useSettings } from '@/features/settings/settings.store';
+import { loadBible } from '@/features/scripture/load-bible';
+import { useMe, useTeam } from '@/features/team/team.store';
 import {
   describeDetails,
   describeStatus,
   teachingTitle,
 } from '@/features/teachings/describe-teaching';
+import { retryTeaching } from '@/features/teachings/outbox';
+import { editTeaching, keepDraft, removeTeaching, settleConflict } from '@/features/teachings/sync';
 import type { Teaching } from '@/features/teachings/teaching.types';
 import { useTeachings } from '@/features/teachings/teachings.store';
 import { reportError } from '@/lib/diagnostics';
@@ -44,43 +45,59 @@ function bylineOf(teaching: Teaching): string {
 }
 
 function Preparing({ teaching }: { teaching: Teaching }) {
-  const router = useRouter();
-  const progress = useTeachings((state) => state.progress[teaching.id]);
-  const hasKey = useSettings(hasServiceKeys);
-  const isPreparing = teaching.status === 'preparing';
-  const needsKey = !hasKey || teaching.waitReason === 'key';
+  const [problem, setProblem] = useState('');
+  const { status, waitReason, failure, audioFile } = teaching;
+  const isWriting = status === 'preparing' && !waitReason;
+  const isMoving = isWriting || status === 'sending';
+
+  const retry = async () => {
+    setProblem('');
+    try {
+      await retryTeaching(teaching);
+    } catch (error) {
+      reportError('retry teaching', error);
+      setProblem("Couldn't reach the server. Check your connection and try again.");
+    }
+  };
 
   return (
     <View className="gap-7 pt-4">
       <Appear>
         <Text variant="display">
-          {isPreparing ? 'Your teaching note is being prepared' : 'Your recording is safe'}
+          {isMoving
+            ? 'Your teaching note is being prepared'
+            : audioFile
+              ? 'Your recording is safe'
+              : 'This note is not ready yet'}
         </Text>
         <Text className="mt-2 text-muted">{bylineOf(teaching)}</Text>
       </Appear>
       <Appear step={1}>
-        {isPreparing ? (
+        {isWriting ? (
           <View className="gap-7">
-            <PreparationSteps progress={progress} />
+            <PreparationSteps progress={teaching.progress} />
             <Text className="text-muted">
-              This takes about 5 to 10 minutes. Keep the app open for the quickest result. If you
-              leave, it carries on from the same place later.
+              This takes about 5 to 10 minutes. You can close the app. The note will be here when
+              you come back.
             </Text>
           </View>
         ) : (
-          <Notice message={`${describeStatus(teaching, progress, hasKey)}.`}>
-            {needsKey ? (
-              <Button isCompact label="Open keys" onPress={() => router.push('/keys')} />
+          <Notice message={`${describeStatus(teaching)}.`}>
+            {status === 'sending' ? (
+              <Text className="text-[15px] leading-[22px]">
+                Keep the app open until it is sent. After that you can close it.
+              </Text>
             ) : (
-              teaching.failure !== 'missing-audio' && (
-                <Button
-                  isCompact
-                  label="Try again now"
-                  onPress={() => void retryTeaching(teaching.id)}
-                />
+              failure !== 'missing-audio' && (
+                <Button isCompact label="Try again now" onPress={() => void retry()} />
               )
             )}
           </Notice>
+        )}
+        {problem !== '' && (
+          <View className="mt-3">
+            <Notice message={problem} />
+          </View>
         )}
       </Appear>
     </View>
@@ -88,8 +105,7 @@ function Preparing({ teaching }: { teaching: Teaching }) {
 }
 
 function TeachingNote({ teaching, note }: { teaching: Teaching; note: Note }) {
-  const update = useTeachings((state) => state.update);
-  const churchName = useSettings((state) => state.churchName);
+  const churchName = useTeam((state) => state.church.name);
   const [draft, setDraft] = useState<Note | null>(null);
   const [teacher, setTeacher] = useState(teaching.teacher);
   const [question, setQuestion] = useState<Question>(null);
@@ -101,8 +117,8 @@ function TeachingNote({ teaching, note }: { teaching: Teaching; note: Note }) {
   const remaining = openFlags(note).length;
 
   const save = useCallback(
-    (changed: Note) => void update(id, { note: changed, title: changed.title }),
-    [id, update],
+    (changed: Note) => void editTeaching(id, { note: changed, title: changed.title }),
+    [id],
   );
 
   // Typing is saved as it happens, so a call or a crash never costs the team their edits.
@@ -113,11 +129,10 @@ function TeachingNote({ teaching, note }: { teaching: Teaching; note: Note }) {
   useEffect(() => {
     if (!draft) return;
     const timer = setTimeout(() => {
-      save(draft);
-      void update(id, { teacher });
+      void keepDraft(id, { note: draft, title: draft.title, teacher });
     }, 800);
     return () => clearTimeout(timer);
-  }, [draft, id, save, teacher, update]);
+  }, [draft, id, teacher]);
   useEffect(
     () => () => {
       const { draft: unsaved } = latest.current;
@@ -137,7 +152,11 @@ function TeachingNote({ teaching, note }: { teaching: Teaching; note: Note }) {
     const before = beforeEditing.current ?? note;
     const changed = recheckChangedReferences(await loadBible(), before, tidyNote(draft));
     setDraft(null);
-    await update(id, { note: changed, title: changed.title, teacher: teacher.trim() });
+    await editTeaching(id, {
+      note: changed,
+      title: changed.title,
+      teacher: teacher.trim(),
+    });
   };
 
   const share = async (format: DocumentFormat) => {
@@ -153,9 +172,12 @@ function TeachingNote({ teaching, note }: { teaching: Teaching; note: Note }) {
     }
   };
 
+  const settle = (choice: 'mine' | 'theirs') =>
+    void settleConflict(id, choice).catch((error) => reportError('settle conflict', error));
+
   const approve = () => {
     setQuestion(null);
-    void update(id, { status: 'approved' });
+    void editTeaching(id, { status: 'approved' });
   };
 
   const footer = draft ? (
@@ -230,6 +252,19 @@ function TeachingNote({ teaching, note }: { teaching: Teaching; note: Note }) {
             </View>
           ) : (
             <View className="gap-5">
+              {teaching.hasConflict && (
+                <Notice message="Someone else on the team changed this note while you were changing it. Choose which one to keep.">
+                  <View className="flex-row flex-wrap gap-2">
+                    <Button isCompact label="Keep mine" onPress={() => settle('mine')} />
+                    <Button
+                      isCompact
+                      variant="secondary"
+                      label="Take theirs"
+                      onPress={() => settle('theirs')}
+                    />
+                  </View>
+                </Notice>
+              )}
               {remaining > 0 && (
                 <Notice
                   message={`${remaining} ${remaining === 1 ? 'place needs' : 'places need'} your eyes before this goes out. Each one is marked below.`}
@@ -243,6 +278,7 @@ function TeachingNote({ teaching, note }: { teaching: Teaching; note: Note }) {
                 byline={bylineOf(teaching)}
                 actions={{
                   playingId,
+                  canListen: teaching.audioFile !== '' || (teaching.clips?.length ?? 0) > 0,
                   onListen: (flag) => void toggle(flag.id, flag.atSeconds ?? 0),
                   onApply: (flag) =>
                     void loadBible().then((bible) => save(applySuggestion(bible, note, flag))),
@@ -266,25 +302,49 @@ function TeachingNote({ teaching, note }: { teaching: Teaching; note: Note }) {
   );
 }
 
+/** Shown to the person who made the teaching and to admins, as the server also requires. */
 function DeleteButton({ teaching }: { teaching: Teaching }) {
   const router = useRouter();
-  const remove = useTeachings((state) => state.remove);
+  const me = useMe();
   const [isAsking, setIsAsking] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
+  const { version, createdBy } = teaching;
+  const isAllowed = version === undefined || me?.role === 'admin' || createdBy === me?.user_id;
+  if (!isAllowed) return null;
+
+  const remove = async () => {
+    setIsAsking(false);
+    try {
+      await removeTeaching(teaching);
+      router.replace('/');
+    } catch (error) {
+      reportError('delete teaching', error);
+      setHasFailed(true);
+    }
+  };
+
   return (
     <>
       <IconButton icon={Trash2} label="Delete teaching" onPress={() => setIsAsking(true)} />
       <ConfirmDialog
         isOpen={isAsking}
         title="Delete this teaching?"
-        message={`"${teachingTitle(teaching)}", its recording and its note are removed from this phone for good.`}
+        message={`"${teachingTitle(teaching)}", its recording and its note are deleted for the whole team, for good.`}
         confirmLabel="Delete for good"
         cancelLabel="Keep it"
-        onConfirm={() => {
-          setIsAsking(false);
-          router.replace('/');
-          void remove(teaching.id);
-        }}
+        onConfirm={() => void remove()}
         onCancel={() => setIsAsking(false)}
+      />
+      <ConfirmDialog
+        isOpen={hasFailed}
+        title="It was not deleted"
+        message="The server couldn't be reached. Check your connection and try again."
+        confirmLabel="Try again"
+        onConfirm={() => {
+          setHasFailed(false);
+          void remove();
+        }}
+        onCancel={() => setHasFailed(false)}
       />
     </>
   );
@@ -299,7 +359,7 @@ export default function TeachingScreen() {
       <Screen>
         <Header />
         <View className="px-[6%] pt-4">
-          <Text variant="title">This teaching is no longer on this phone.</Text>
+          <Text variant="title">This teaching was deleted.</Text>
         </View>
       </Screen>
     );
@@ -309,7 +369,7 @@ export default function TeachingScreen() {
   }
   return (
     <Screen>
-      <Header>{teaching.status !== 'preparing' && <DeleteButton teaching={teaching} />}</Header>
+      <Header>{teaching.status !== 'recording' && <DeleteButton teaching={teaching} />}</Header>
       <ScrollView contentContainerClassName="px-[6%] pb-12">
         <Preparing teaching={teaching} />
       </ScrollView>

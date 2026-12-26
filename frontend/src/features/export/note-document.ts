@@ -1,5 +1,5 @@
 import { formatDay } from '@/lib/format';
-import type { Note } from '../notes/note.types';
+import type { Note } from '@shared/notes/note.types';
 
 export interface NoteDocument {
   note: Note;

@@ -13,7 +13,7 @@ import { Text } from '@/components/ui/Text';
 import { describeProgress } from '@/features/teachings/describe-teaching';
 import { cn } from '@/lib/cn';
 import { motion, palette } from '@/theme';
-import type { PreparationProgress, PreparationStage } from '../prepare-note';
+import type { PreparationProgress, PreparationStage } from '@shared/teachings/teaching-row';
 
 const STEPS: [PreparationStage, string][] = [
   ['listening', 'Listen to the whole teaching'],

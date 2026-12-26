@@ -3,7 +3,7 @@ name: Publish update
 on:
   push:
     branches: [main]
-    paths: ['frontend/**']
+    paths: ['frontend/**', 'shared/**']
   workflow_dispatch:
 
 permissions:
@@ -42,5 +42,3 @@ jobs:
           eas update --channel preview --environment preview --message "$MESSAGE" --non-interactive
         env:
           MESSAGE: ${{ github.event.head_commit.message || 'Manual update' }}
-          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_KEY }}

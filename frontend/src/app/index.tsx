@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Mic, Settings, Upload } from '@/components/ui/icons';
 import { useState } from 'react';
-import { FlatList, View } from 'react-native';
+import { FlatList, RefreshControl, View } from 'react-native';
 import { Appear } from '@/components/motion/Appear';
 import { Screen } from '@/components/layout/Screen';
 import { Button } from '@/components/ui/Button';
@@ -12,11 +12,13 @@ import { Text } from '@/components/ui/Text';
 import { brand } from '@/config/brand';
 import { importRecording } from '@/features/recording/import-recording';
 import { useRecording } from '@/features/recording/recording.store';
-import { hasServiceKeys, useSettings } from '@/features/settings/settings.store';
 import { EmptyTeachings } from '@/features/teachings/components/EmptyTeachings';
 import { TeachingRow } from '@/features/teachings/components/TeachingRow';
+import { hurryOutbox } from '@/features/teachings/outbox';
+import { syncNow } from '@/features/teachings/sync';
 import { useTeachings } from '@/features/teachings/teachings.store';
 import { formatDuration } from '@/lib/format';
+import { palette } from '@/theme';
 
 const FIRST_SCREENFUL = 6;
 
@@ -31,9 +33,16 @@ export default function HomeScreen() {
   const teachings = useTeachings((state) => state.teachings);
   const isRecording = useRecording(({ phase }) => phase === 'recording' || phase === 'paused');
   const seconds = useRecording((state) => Math.floor(state.seconds));
-  const hasKey = useSettings(hasServiceKeys);
   const [isImporting, setIsImporting] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [problem, setProblem] = useState('');
+
+  const refresh = async () => {
+    setIsRefreshing(true);
+    await hurryOutbox();
+    await syncNow();
+    setIsRefreshing(false);
+  };
 
   const upload = async () => {
     setIsImporting(true);
@@ -79,14 +88,15 @@ export default function HomeScreen() {
         initialNumToRender={8}
         contentContainerClassName="gap-3 px-[5%] pb-8 pt-2"
         ListHeaderComponent={
-          <View className="gap-3">
-            {!hasKey && (
-              <Notice message="Add your free keys once, so notes can be written. You can record before that.">
-                <Button isCompact label="Add keys" onPress={() => router.push('/keys')} />
-              </Notice>
-            )}
-            {problem !== '' && <Notice message={problem} />}
-          </View>
+          <View className="gap-3">{problem !== '' && <Notice message={problem} />}</View>
+        }
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => void refresh()}
+            colors={[palette.ribbon]}
+            tintColor={palette.ribbon}
+          />
         }
         ListEmptyComponent={EmptyTeachings}
         renderItem={({ item, index }) =>

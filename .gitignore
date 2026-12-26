@@ -2,7 +2,7 @@ node_modules/
 .expo/
 dist/
 build.json
-note.json
+test-account.json
 expo-env.d.ts
 *.apk
 *.aab

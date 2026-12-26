@@ -7,6 +7,7 @@ import { unpack } from '../lib/unpack';
 import { createJobStore, loadTeaching } from '../notes/job-store';
 import { jobSchema, runJob } from '../notes/run-job';
 import { createServiceClient } from '../notes/service-client';
+import { tidyRecordings } from '../notes/tidy-recordings';
 
 /** A run may last 150 seconds; new steps stop well before, so the last one can finish. */
 const WORKING_TIME_MS = 60_000;
@@ -16,6 +17,8 @@ const keys = { groq: env('GROQ_API_KEY'), gemini: env('GEMINI_API_KEY') };
 const supabase = createSupabase(env('SUPABASE_URL'), readSecretKey(Deno.env.get));
 const store = createJobStore(supabase);
 
+const taskSchema = z.object({ task: z.literal('tidy') });
+
 let bible: Bible | null = null;
 
 Deno.serve(async (request) => {
@@ -24,6 +27,11 @@ Deno.serve(async (request) => {
     env('NOTE_WRITER_SECRET'),
   );
   if (!isAllowed) return reply({ error: 'not_allowed' }, 401);
+
+  const body: unknown = await request.json().catch(() => null);
+  if (taskSchema.safeParse(body).success) {
+    return reply({ tidied: await tidyRecordings(supabase, Date.now()) });
+  }
 
   const [claimed] = z.array(z.unknown()).parse(await supabase.rpc('claim_job'));
   if (!claimed) return reply({ outcome: 'idle' });

@@ -1,18 +1,17 @@
 import { create } from 'zustand';
 import { reportError } from '@/lib/diagnostics';
-import type { PreparationProgress } from '../notes/prepare-note';
 import { deleteTeachingFiles, loadTeachings, saveTeaching } from './teaching-files';
 import type { Teaching } from './teaching.types';
 
 interface TeachingsState {
   isLoaded: boolean;
   teachings: Teaching[];
-  progress: Record<string, PreparationProgress | undefined>;
   load(): Promise<void>;
   add(teaching: Teaching): Promise<void>;
   update(id: string, changes: Partial<Teaching>): Promise<void>;
   remove(id: string): Promise<void>;
-  setProgress(id: string, progress: PreparationProgress | undefined): void;
+  /** Replaces the whole list after a round with the server, saving only what changed. */
+  replaceAll(merge: (teachings: Teaching[]) => Teaching[]): Promise<void>;
 }
 
 const writes = new Map<string, Promise<void>>();
@@ -27,13 +26,14 @@ function enqueueWrite(id: string, write: () => Promise<void>): Promise<void> {
 export const useTeachings = create<TeachingsState>()((set, get) => ({
   isLoaded: false,
   teachings: [],
-  progress: {},
 
   async load() {
     try {
       const teachings = (await loadTeachings()).map((teaching) =>
         // Nothing can still be running right after a start, so unfinished work goes back in line.
-        teaching.status === 'recording' || teaching.status === 'preparing'
+        teaching.status === 'recording' ||
+        teaching.status === 'sending' ||
+        (teaching.status === 'preparing' && teaching.version === undefined)
           ? { ...teaching, status: 'waiting' as const, waitReason: 'queue' as const }
           : teaching,
       );
@@ -70,7 +70,23 @@ export const useTeachings = create<TeachingsState>()((set, get) => ({
     await enqueueWrite(id, () => deleteTeachingFiles(teaching));
   },
 
-  setProgress(id, progress) {
-    set((state) => ({ progress: { ...state.progress, [id]: progress } }));
+  async replaceAll(merge) {
+    const before = get().teachings;
+    const after = merge(before);
+    set({ teachings: after });
+    const known = new Map(before.map((teaching) => [teaching.id, teaching]));
+    const kept = new Set(after.map(({ id }) => id));
+    await Promise.all([
+      ...after
+        .filter((teaching) => JSON.stringify(known.get(teaching.id)) !== JSON.stringify(teaching))
+        .map((teaching) => enqueueWrite(teaching.id, () => saveTeaching(teaching))),
+      ...before
+        .filter(({ id }) => !kept.has(id))
+        .map((teaching) => enqueueWrite(teaching.id, () => deleteTeachingFiles(teaching))),
+    ]);
   },
 }));
+
+export function findTeaching(id: string): Teaching | undefined {
+  return useTeachings.getState().teachings.find((teaching) => teaching.id === id);
+}

@@ -3,8 +3,8 @@ import { reportError } from '@/lib/diagnostics';
 import { deviceFiles } from '@/lib/files';
 import { UnsupportedAudioError } from '../audio/audio.types';
 import { openAudio } from '../audio/open-audio';
-import { runNoteQueue } from '../notes/note-queue';
-import { useSettings } from '../settings/settings.store';
+import { runOutbox } from '../teachings/outbox';
+import { useTeam } from '../team/team.store';
 import { RECORDING_PREFIX } from '../teachings/teaching-files';
 import { useTeachings } from '../teachings/teachings.store';
 
@@ -53,7 +53,7 @@ export async function importRecording(): Promise<ImportResult> {
     await useTeachings.getState().add({
       id,
       title: '',
-      teacher: useSettings.getState().usualTeacher,
+      teacher: useTeam.getState().church.usualTeacher,
       recordedAt: new Date(lastModified || Date.now()).toISOString(),
       source: 'upload',
       audioFile,
@@ -61,7 +61,7 @@ export async function importRecording(): Promise<ImportResult> {
       status: 'waiting',
       waitReason: 'queue',
     });
-    void runNoteQueue();
+    void runOutbox();
     return { outcome: 'added', teachingId: id };
   } catch (error) {
     reportError('import recording', error);

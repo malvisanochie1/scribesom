@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readBible } from '../scripture/bible';
-import type { Note, NoteFlag } from './note.types';
+import { readBible } from '@shared/scripture/bible';
+import type { Note, NoteFlag } from '@shared/notes/note.types';
 import {
   addBlock,
   addToList,

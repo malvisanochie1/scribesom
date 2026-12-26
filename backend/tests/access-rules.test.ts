@@ -55,6 +55,8 @@ beforeAll(async () => {
   await database.exec(PLATFORM);
   await database.exec(migration('0001_team_and_teachings.sql'));
   await database.exec(migration('0002_note_writer.sql'));
+  await database.exec(migration('0003_shorter_waits.sql'));
+  await database.exec(migration('0004_tidy_recordings.sql'));
   await database.exec(`
     insert into auth.users values
       ('${ADMIN}', 'admin@church.org'), ('${MEMBER}', 'member@church.org'),
@@ -135,6 +137,7 @@ describe('members', () => {
       `change_member('${MEMBER}', 'admin')`,
       `allow_attempt('x', 1)`,
       'wake_note_writer()',
+      'tidy_recordings()',
     ]) {
       await expect(as(MEMBER, `select * from public.${call}`), call).rejects.toThrow(
         /permission denied/,

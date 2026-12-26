@@ -1,7 +1,7 @@
-import type { Bible } from '../scripture/bible';
-import { parseReference } from '../scripture/reference';
-import { checkScripture } from './check-scriptures';
-import type { Note, NoteBlock, NoteFlag } from './note.types';
+import type { Bible } from '@shared/scripture/bible';
+import { parseReference } from '@shared/scripture/reference';
+import { checkScripture } from '@shared/notes/check-scriptures';
+import type { Note, NoteBlock, NoteFlag } from '@shared/notes/note.types';
 
 export type NoteField =
   'text' | 'reference' | 'heading' | 'title' | 'word' | 'meaning' | 'question' | 'answer';
