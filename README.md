@@ -37,51 +37,56 @@ Scribesom is the secretary of a church's media team. It records a teaching and t
 - **Shows its doubts.** Uncertain places are marked, with a suggested correction and the exact moment to listen to.
 - **Leaves the last word to people.** Everything can be edited, and nothing is shared before it is approved.
 - **PDF and Word.** Share to Google Drive, WhatsApp or anywhere else on the phone.
-- **Patient.** With no connection, or when a free limit is reached, teachings wait in line and continue from where they stopped.
+- **Works while you are away.** The server writes the note, so the app can be closed. With no connection, or at a free limit, teachings wait and continue by themselves.
+- **One team, one list.** Admins add people with a one-time code. Everyone sees the same teachings, and two people can never overwrite each other's edits.
 
 ## How it works
 
 1. Press record when the teaching starts, or upload a recording.
-2. Press stop. The recording is saved and joins the line.
-3. The teaching is turned into text in ten-minute parts.
+2. Press stop. The recording is saved on the phone and sent to the team's server.
+3. The server turns the teaching into text in ten-minute parts.
 4. The note is written from the full text, then checked against the King James Bible and the recording.
 5. The team reads it, settles the marked places and approves it.
 6. The note is shared as PDF or Word.
 
 ## Tech stack
 
-| Layer         | Technology                             |
-| ------------- | -------------------------------------- |
-| App           | Expo SDK 58, React Native, TypeScript  |
-| Navigation    | Expo Router                            |
-| Styling       | NativeWind, Tailwind CSS               |
-| Animation     | Reanimated                             |
-| State         | Zustand, files on the device           |
-| Speech        | Whisper on Groq, with Gemini as backup |
-| Writing       | Gemini, with GPT-OSS on Groq as backup |
-| Scripture     | King James Version, stored in the app  |
-| Build, update | GitHub Actions, EAS Build, EAS Update  |
+| Layer         | Technology                                              |
+| ------------- | ------------------------------------------------------- |
+| App           | Expo SDK 58, React Native, TypeScript                   |
+| Navigation    | Expo Router                                             |
+| Styling       | NativeWind, Tailwind CSS                                |
+| Animation     | Reanimated                                              |
+| State         | Zustand, files on the device                            |
+| Server        | Supabase: Postgres, Storage, Edge Functions             |
+| Sign-in       | One-time codes, sessions in the phone's encrypted store |
+| Speech        | Whisper on Groq, with Gemini as backup                  |
+| Writing       | Gemini, with GPT-OSS on Groq as backup                  |
+| Scripture     | King James Version, stored in the app                   |
+| Build, update | GitHub Actions, EAS Build, EAS Update                   |
 
 ## Project structure
 
 ```text
 scribesom/
   frontend/
-    assets/            Icons and the King James text
     src/app/           Screens
     src/components/    Shared interface, layout and motion
-    src/config/        Brand, services and accounts
     src/features/
       audio/           Reads and cuts recordings without re-encoding
       recording/       Microphone, mixer and uploads
-      notes/           Writing, checking, editing and the queue
-      scripture/       References and verse lookup
+      teachings/       Saved teachings, sending and syncing
+      notes/           Reading, checking and editing a note
       export/          PDF and Word documents
-      teachings/       Saved teachings
-      settings/        Church details and keys
-      auth/            Team sign-in, off until configured
-    src/lib/           Files, formatting and diagnostics
-  .github/workflows/   Checks, builds and updates
+      team/            Members, codes and problems
+      auth/            Sessions
+  backend/
+    migrations/        Tables, access rules and the job queue
+    src/functions/     The two server functions: team and note-writer
+    src/notes/         Listening, writing and checking
+    scripts/           Deployment and live checks
+  shared/              Note format, Bible lookup and the King James text
+  .github/workflows/   Checks, builds, deployment and updates
 ```
 
 ## Getting started
@@ -91,15 +96,13 @@ You need Node.js 22 and, for the tests, FFmpeg.
 ```bash
 cd frontend
 npm install
-cp .env.example .env
 npm start
 ```
 
-Add a free [Groq key](https://console.groq.com/keys) and [Gemini key](https://aistudio.google.com/apikey) inside the app, under Settings, Keys. They are kept in the phone's encrypted store.
+The app talks to the server named in `frontend/src/config/server.ts`. To run the checks, in `frontend` or `backend`:
 
 ```bash
 npm run typecheck
-npm run lint
 npm test
 ```
 
@@ -110,20 +113,21 @@ npm test
 | Build Android APK | Builds an installable APK and prints its link                  |
 | Publish update    | Sends each change on `main` to installed apps                  |
 | Service check     | Confirms the repository's keys still work                      |
-| Note check        | Prepares a real note from a public domain recording            |
+| Deploy server     | Applies migrations and deploys the server functions            |
+| Server check      | Uses the live server like a team would, then cleans up         |
 | Android check     | Drives an APK on an Android emulator from recording to sharing |
 
 Changes to native code need a new `version` in `frontend/app.json` and a new APK. Everything else arrives as an update.
 
 ## Configuration
 
-| Name                       | Where             | Purpose                          |
-| -------------------------- | ----------------- | -------------------------------- |
-| `EXPO_TOKEN`               | Repository secret | Builds and updates               |
-| `GROQ_API_KEY`             | Repository secret | Service check and Note check     |
-| `GEMINI_API_KEY`           | Repository secret | Service check and Note check     |
-| `EXPO_PUBLIC_SUPABASE_URL` | Variable          | Turns on team sign-in, optional  |
-| `EXPO_PUBLIC_SUPABASE_KEY` | Variable          | Public key for sign-in, optional |
+| Name                    | Where             | Purpose                                           |
+| ----------------------- | ----------------- | ------------------------------------------------- |
+| `EXPO_TOKEN`            | Repository secret | Builds and updates                                |
+| `SUPABASE_ACCESS_TOKEN` | Repository secret | Deploys the server                                |
+| `OWNER_CODE`            | Repository secret | The owner's first sign-in, at least 12 characters |
+| `GROQ_API_KEY`          | Repository secret | Speech to text, used by the server                |
+| `GEMINI_API_KEY`        | Repository secret | Writing and checking, used by the server          |
 
 ## License
 
